@@ -6,6 +6,10 @@ import { chargeViaMobileMoney, submitPaystackOTP } from "./paystackService.js";
 import { initiateMoolrePayment } from "./moolreService.js";
 import { upsertCustomerOnOrderPlacement } from "./customerService.js";
 import { trackEvent } from "./analyticsService.js";
+import {
+  getActivePriceOverridePromotion,
+  resolveBundlePromoPrice,
+} from "./promotionService.js";
 import { Prisma } from "@prisma/client";
 
 // Network mapping for display and Moolre channel codes
@@ -397,8 +401,13 @@ async function handleRecipient(prisma, session, input) {
     return { message: "Bundle no longer available.", reply: false };
   }
 
-  // Get price for this agent
-  const price = await getAgentPrice(prisma, session.agentId, session.bundleId);
+  // Get price for this agent (with active USSD promo override if applicable)
+  const priceResolution = await getAgentPriceDetails(
+    prisma,
+    session.agentId,
+    session.bundleId,
+  );
+  const price = priceResolution?.price || null;
   if (!price) {
     return { message: "Pricing not available.", reply: false };
   }
@@ -470,8 +479,9 @@ async function handleConfirmation(prisma, session, input, moolreNetwork) {
     return { message: "Agent not found.", reply: false };
   }
 
-  // Get price
-  const pricePaid = await getAgentPrice(prisma, agent.id, bundle.id);
+  // Get price (with active USSD promo override if applicable)
+  const priceResolution = await getAgentPriceDetails(prisma, agent.id, bundle.id);
+  const pricePaid = priceResolution?.price || null;
   if (!pricePaid) {
     return { message: "Pricing not available.", reply: false };
   }
@@ -518,6 +528,8 @@ async function handleConfirmation(prisma, session, input, moolreNetwork) {
       sellerId: agent.id,
       sellerType,
       pricePaid,
+      originalPrice: priceResolution.originalPrice,
+      promotionId: priceResolution.promotionId,
       transactionFee,
       status: "pending",
       paymentProvider: activeProvider,
@@ -700,18 +712,21 @@ function parseVolumeToMB(volume) {
 }
 
 /**
- * Get bundles for agent + network, with agent pricing
+ * Get bundles for agent + network, with agent pricing (overridden by active Admin USSD promo if live)
  */
 async function getAgentBundles(prisma, agentId, networkKey) {
   const agent = await prisma.user.findUnique({
     where: { id: agentId },
-    select: { role: true },
+    select: { role: true, parentAgentId: true },
   });
 
-  const bundles = await prisma.dataBundle.findMany({
-    where: { network: networkKey, isActive: true },
-    orderBy: { volume: "asc" },
-  });
+  const [bundles, activePricePromo] = await Promise.all([
+    prisma.dataBundle.findMany({
+      where: { network: networkKey, isActive: true },
+      orderBy: { volume: "asc" },
+    }),
+    getActivePriceOverridePromotion(new Date(), { forUssd: true }),
+  ]);
 
   let pricesMap = new Map();
 
@@ -730,36 +745,74 @@ async function getAgentBundles(prisma, agentId, networkKey) {
   }
 
   return bundles
-    .filter((b) => pricesMap.has(b.id))
-    .map((b) => ({
-      id: b.id,
-      network: b.network,
-      volume: b.volume,
-      price: pricesMap.get(b.id),
-    }))
+    .filter(
+      (b) => pricesMap.has(b.id) || Boolean(activePricePromo?.priceMap.has(b.id)),
+    )
+    .map((b) => {
+      const regularPrice = pricesMap.get(b.id) || b.adminPrice;
+      const resolved = resolveBundlePromoPrice(
+        regularPrice,
+        activePricePromo?.priceMap,
+        b.id,
+      );
+      return {
+        id: b.id,
+        network: b.network,
+        volume: b.volume,
+        price: resolved.price,
+        isPromo: resolved.isPromo,
+      };
+    })
     .sort((a, b) => parseVolumeToMB(a.volume) - parseVolumeToMB(b.volume));
 }
 
 /**
- * Get agent's customer price for a specific bundle
+ * Get agent's effective customer price and promo metadata for a specific bundle
  */
-async function getAgentPrice(prisma, agentId, bundleId) {
-  const agent = await prisma.user.findUnique({
-    where: { id: agentId },
-    select: { role: true },
-  });
+async function getAgentPriceDetails(prisma, agentId, bundleId) {
+  const [agent, bundle, activePricePromo] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: agentId },
+      select: { role: true, parentAgentId: true },
+    }),
+    prisma.dataBundle.findUnique({
+      where: { id: bundleId },
+      select: { id: true, adminPrice: true },
+    }),
+    getActivePriceOverridePromotion(new Date(), { forUssd: true }),
+  ]);
 
+  if (!agent || !bundle) return null;
+
+  let regularPrice = null;
   if (agent.role === "agent") {
     const ap = await prisma.agentPrice.findUnique({
       where: { agentId_bundleId: { agentId, bundleId } },
     });
-    return ap?.customerPrice || null;
+    regularPrice = ap?.customerPrice || null;
   } else {
     const sp = await prisma.subAgentPrice.findUnique({
       where: { subAgentId_bundleId: { subAgentId: agentId, bundleId } },
     });
-    return sp?.customerPrice || null;
+    regularPrice = sp?.customerPrice || null;
   }
+
+  const hasPromo = Boolean(activePricePromo?.priceMap.has(bundleId));
+  if (!regularPrice && !hasPromo) {
+    return null;
+  }
+
+  const resolved = resolveBundlePromoPrice(
+    regularPrice || bundle.adminPrice,
+    activePricePromo?.priceMap,
+    bundleId,
+  );
+
+  return {
+    price: resolved.price,
+    originalPrice: resolved.originalPrice,
+    promotionId: resolved.isPromo ? activePricePromo.promotion.id : null,
+  };
 }
 
 /**
