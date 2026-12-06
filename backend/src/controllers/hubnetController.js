@@ -370,6 +370,17 @@ export const hubnetWebhook = async (req, res) => {
         customerPhone: updatedOrder.customerPhone,
         customerName: updatedOrder.customerName,
       });
+
+      import("../services/pushNotificationService.js")
+        .then(({ notifyOrderDeliveredPush }) =>
+          notifyOrderDeliveredPush(updatedOrder),
+        )
+        .catch((err) =>
+          logger.error("Failed to send delivery push notification", {
+            orderId: updatedOrder.id,
+            error: err.message,
+          }),
+        );
     }
 
     logger.success("Order status updated from Hubnet webhook", {
@@ -475,6 +486,17 @@ export const checkDeliveryStatus = asyncHandler(async (req, res) => {
             customerPhone: finalOrder.customerPhone,
             customerName: finalOrder.customerName,
           });
+
+          import("../services/pushNotificationService.js")
+            .then(({ notifyOrderDeliveredPush }) =>
+              notifyOrderDeliveredPush(finalOrder),
+            )
+            .catch((err) =>
+              logger.error("Failed to send live-sync delivery push notification", {
+                orderId: finalOrder.id,
+                error: err.message,
+              }),
+            );
         }
       }
     } catch (err) {

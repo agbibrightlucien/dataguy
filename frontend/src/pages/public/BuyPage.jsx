@@ -20,6 +20,7 @@ import {
   Button,
   Badge,
   PushNotificationPrompt,
+  AddToHomeScreenPrompt,
   LusionPill,
   CarrierLogo,
 } from "../../components/ui";
@@ -563,6 +564,17 @@ export default function BuyPage() {
           </div>
           <Badge variant="success">Store active</Badge>
         </div>
+
+        {/* Route-Scoped Add to Home Screen Prompt (opens directly to this seller's buy page) */}
+        <AddToHomeScreenPrompt
+          storageKey={`buy_${code}`}
+          startPath={`/buy/${code}`}
+          appName={seller?.shopName || seller?.name || "DataGuy Store"}
+          shortName={(seller?.shopName || seller?.name || "DataGuy").slice(0, 12)}
+          title={`Add ${seller?.shopName || seller?.name || "this store"} to your Home Screen`}
+          description="Open this store in one tap and get instant data delivery notifications."
+          className="mb-6"
+        />
 
         {/* Progressive Buy Flow */}
         {!networkFilter ? (

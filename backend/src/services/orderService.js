@@ -248,6 +248,12 @@ export const confirmPayment = async (orderId, paymentReference) => {
       sendSMS(order.customerPhone, message).catch(err => {
         logger.error("Failed to send order confirmation SMS", { orderId, error: err.message });
       });
+
+      import("./pushNotificationService.js")
+        .then(({ notifyOrderConfirmedPush }) => notifyOrderConfirmedPush(order))
+        .catch(err => {
+          logger.error("Failed to send order confirmation push", { orderId, error: err.message });
+        });
     } catch (err) {
       logger.error("Error setting up confirmation SMS", { orderId, error: err.message });
     }

@@ -1,0 +1,24 @@
+{
+  "name": "DataGuy",
+  "short_name": "DataGuy",
+  "description": "Buy and sell MTN, Telecel, and AT mobile data bundles across Ghana.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F0F1FA",
+  "theme_color": "#F0F1FA",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -392,6 +392,17 @@ export const approveWithdrawal = async (
         reference: withdrawal.reference,
       });
 
+      import("./pushNotificationService.js")
+        .then(({ notifyWithdrawalStatusPush }) =>
+          notifyWithdrawalStatusPush(updatedWithdrawal),
+        )
+        .catch((err) =>
+          logger.error("Failed to send withdrawal approval push", {
+            withdrawalId,
+            error: err.message,
+          }),
+        );
+
       return updatedWithdrawal;
     } catch (error) {
       // If transfer fails, revert approval
@@ -461,6 +472,17 @@ export const rejectWithdrawal = async (withdrawalId, adminId, reason) => {
     reason,
   });
 
+  import("./pushNotificationService.js")
+    .then(({ notifyWithdrawalStatusPush }) =>
+      notifyWithdrawalStatusPush(updatedWithdrawal),
+    )
+    .catch((err) =>
+      logger.error("Failed to send withdrawal rejection push", {
+        withdrawalId,
+        error: err.message,
+      }),
+    );
+
   return updatedWithdrawal;
 };
 
@@ -515,6 +537,17 @@ export const completeWithdrawalManually = async (
     amount: withdrawal.amount,
   });
 
+  import("./pushNotificationService.js")
+    .then(({ notifyWithdrawalStatusPush }) =>
+      notifyWithdrawalStatusPush(updatedWithdrawal),
+    )
+    .catch((err) =>
+      logger.error("Failed to send withdrawal completion push", {
+        withdrawalId,
+        error: err.message,
+      }),
+    );
+
   return updatedWithdrawal;
 };
 
@@ -566,6 +599,17 @@ export const processTransferWebhook = async (webhookData) => {
       newStatus,
       event,
     });
+
+    import("./pushNotificationService.js")
+      .then(({ notifyWithdrawalStatusPush }) =>
+        notifyWithdrawalStatusPush(updatedWithdrawal),
+      )
+      .catch((err) =>
+        logger.error("Failed to send withdrawal webhook push", {
+          withdrawalId: withdrawal.id,
+          error: err.message,
+        }),
+      );
 
     return { success: true, withdrawal: updatedWithdrawal };
   }

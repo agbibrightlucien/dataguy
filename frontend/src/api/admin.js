@@ -251,6 +251,11 @@ export const adminApi = {
   sendPushNotification: (data) => apiClient.post("/notifications/push", data),
 
   /**
+   * Fetch push notification subscriber stats and VAPID readiness
+   */
+  getPushStats: () => apiClient.get("/notifications/stats"),
+
+  /**
    * Manually add or update customers
    * @param {string[]} phones - Array of phone numbers
    */
