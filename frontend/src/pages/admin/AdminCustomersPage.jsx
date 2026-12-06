@@ -2,9 +2,25 @@ import { useState, useMemo } from "react";
 import { useCustomers } from "../../hooks/useCustomers";
 import { customersApi, adminApi } from "../../api";
 import toast from "react-hot-toast";
-import { Card, Input, EmptyState, SkeletonTable, Modal, Button, Reveal } from "../../components/ui";
+import {
+  Card,
+  Input,
+  EmptyState,
+  SkeletonTable,
+  Modal,
+  Button,
+  Reveal,
+} from "../../components/ui";
 import { formatDate } from "../../utils/formatters";
-import { Search, Download, User, Phone, UserPlus, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  Search,
+  Download,
+  User,
+  Phone,
+  UserPlus,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -26,7 +42,7 @@ export default function AdminCustomersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 20;
 
-  const customers = data?.customers || [];
+  const customers = useMemo(() => data?.customers || [], [data?.customers]);
 
   const handleExport = async () => {
     try {
@@ -46,15 +62,18 @@ export default function AdminCustomersPage() {
 
     const rawPhones = importText.split(/[\s,]+/);
     setIsImporting(true);
-    
+
     try {
       const result = await adminApi.addCustomers(rawPhones);
-      toast.success(result.message || `Successfully imported customers`);
+      toast.success(result.message || "Successfully imported customers");
       setIsImportModalOpen(false);
       setImportText("");
       refetch();
     } catch (error) {
-      toast.error(error.response?.data?.message || "Failed to add customers. Ensure valid input.");
+      toast.error(
+        error.response?.data?.message ||
+          "Failed to add customers. Ensure valid input."
+      );
     } finally {
       setIsImporting(false);
     }
@@ -66,7 +85,7 @@ export default function AdminCustomersPage() {
     return customers.filter(
       (c) =>
         (c.name && c.name.toLowerCase().includes(lowerSearch)) ||
-        (c.phone && c.phone.includes(lowerSearch)),
+        (c.phone && c.phone.includes(lowerSearch))
     );
   }, [customers, searchTerm]);
 
@@ -78,183 +97,210 @@ export default function AdminCustomersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">Customers</h1>
-          <p className="text-slate-600 mt-1">
-            View all customers and order activity across the platform.
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#686E7E]">
+            Admin Directory
+          </p>
+          <h1 className="text-3xl font-normal tracking-[-0.03em] text-black mt-1">
+            Customers
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            View customers and order history across the platform.
           </p>
         </div>
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <Input
-            icon={Search}
-            placeholder="Search by name or phone..."
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="w-full sm:w-64"
-          />
-          <button
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <div className="flex-1 sm:w-64">
+            <Input
+              icon={Search}
+              placeholder="Search name or phone..."
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="bg-white lusion-shadow"
+            />
+          </div>
+          <Button
+            variant="outline"
             onClick={() => setIsImportModalOpen(true)}
-            className="flex items-center gap-2 rounded-xl bg-action-600 text-white px-4 py-2 text-sm font-medium hover:bg-action-700 transition shadow-sm shadow-emerald-200 whitespace-nowrap"
+            className="whitespace-nowrap"
           >
-            <UserPlus className="w-4 h-4" />
-            <span className="hidden sm:inline">Add Customers</span>
-          </button>
-          <button
-            onClick={handleExport}
-            className="shimmer-sweep flex items-center gap-2 rounded-xl bg-brand-600 text-white px-4 py-2 text-sm font-medium hover:bg-brand-700 transition shadow-sm shadow-brand-200"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Export</span>
-          </button>
+            <UserPlus className="w-4 h-4 mr-1.5" />
+            Add Customers
+          </Button>
+          <Button onClick={handleExport} className="whitespace-nowrap">
+            <Download className="w-4 h-4 mr-1.5" />
+            Export
+          </Button>
         </div>
       </div>
 
       <Reveal>
-      <Card className="overflow-hidden rounded-2xl">
-        {isLoading ? (
-          <div className="p-6">
-            <SkeletonTable rows={5} columns={4} />
-          </div>
-        ) : isError ? (
-          <EmptyState
-            icon="error"
-            title="Could not load customers"
-            description="We encountered an issue while fetching the customers. Please refresh the page."
-          />
-        ) : customers.length === 0 ? (
-          <EmptyState
-            icon="empty"
-            title="No customers yet"
-            description="No customers have placed orders on the platform yet."
-          />
-        ) : filteredCustomers.length === 0 ? (
-          <EmptyState
-            icon="search"
-            title="No matches found"
-            description={`No customer matches the search "${searchTerm}". Try a different name or phone number.`}
-          />
-        ) : (
-          <>
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-sm whitespace-nowrap">
-                <thead className="bg-brand-50/60 text-slate-500 border-b border-slate-200">
-                  <tr>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Customer</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Phone Number</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs text-center">Total Orders</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs text-center">Successful</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Last Order</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {paginatedCustomers.map((customer) => (
-                    <tr
-                      key={customer.phone}
-                      className="hover:bg-brand-50/50 transition-colors"
-                    >
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center font-bold text-xs uppercase shadow-sm">
-                            {customer.name ? customer.name.charAt(0) : <User className="w-4 h-4" />}
-                          </div>
-                          <div className="font-medium text-slate-900 border-none">
-                            {customer.name || <span className="text-slate-400 italic">Unknown Name</span>}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2 text-slate-600">
-                          <Phone className="w-4 h-4 text-slate-400" />
-                          {customer.phone}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <div className="inline-flex flex-col items-center justify-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-medium">
-                          {customer.totalOrdersCount ?? 0}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <div className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium">
-                          {customer.successfulOrdersCount ?? 0}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-slate-500">
-                        {customer.lastOrderAt
-                          ? formatDate(customer.lastOrderAt)
-                          : "-"}
-                      </td>
+        <Card className="overflow-hidden">
+          {isLoading ? (
+            <div className="p-6">
+              <SkeletonTable rows={5} columns={5} />
+            </div>
+          ) : isError ? (
+            <EmptyState
+              icon="error"
+              title="Could not load customers"
+              description="There was a problem loading the customer list. Please refresh."
+            />
+          ) : customers.length === 0 ? (
+            <EmptyState
+              icon="empty"
+              title="No customers yet"
+              description="No customers have placed orders on the platform yet."
+            />
+          ) : filteredCustomers.length === 0 ? (
+            <EmptyState
+              icon="search"
+              title="No matches found"
+              description={`No customer matches "${searchTerm}". Try another name or phone number.`}
+            />
+          ) : (
+            <>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="lusion-table w-full text-left text-sm whitespace-nowrap">
+                  <thead>
+                    <tr>
+                      <th>Customer</th>
+                      <th>Phone Number</th>
+                      <th className="text-right">Total Orders</th>
+                      <th className="text-right">Successful</th>
+                      <th>Last Order</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {paginatedCustomers.map((customer) => (
+                      <tr key={customer.phone}>
+                        <td>
+                          <div className="flex items-center gap-3">
+                            <div className="w-8 h-8 rounded-full bg-black text-white flex items-center justify-center font-medium text-xs uppercase shrink-0">
+                              {customer.name ? (
+                                customer.name.charAt(0)
+                              ) : (
+                                <User className="w-3.5 h-3.5" />
+                              )}
+                            </div>
+                            <span className="font-medium text-black">
+                              {customer.name || (
+                                <span className="text-[#686E7E] font-normal">
+                                  Unknown
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-2 font-mono text-black text-xs">
+                            <Phone className="w-3.5 h-3.5 text-[#686E7E]" />
+                            {customer.phone}
+                          </div>
+                        </td>
+                        <td className="text-right font-mono text-black">
+                          {customer.totalOrdersCount ?? 0}
+                        </td>
+                        <td className="text-right font-mono text-[#15803D] font-medium">
+                          {customer.successfulOrdersCount ?? 0}
+                        </td>
+                        <td className="text-xs font-mono text-[#686E7E]">
+                          {customer.lastOrderAt
+                            ? formatDate(customer.lastOrderAt)
+                            : "-"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
 
-            {/* Mobile card list */}
-            <div className="md:hidden divide-y divide-slate-100">
-              {paginatedCustomers.map((customer) => (
-                <div key={customer.phone} className="p-4">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="flex-shrink-0 w-9 h-9 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center font-bold text-xs uppercase shadow-sm">
-                      {customer.name ? customer.name.charAt(0) : <User className="w-4 h-4" />}
+              {/* Mobile card list */}
+              <div className="md:hidden divide-y divide-[#E4E6EF]">
+                {paginatedCustomers.map((customer) => (
+                  <div key={customer.phone} className="p-4">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="w-9 h-9 rounded-full bg-black text-white flex items-center justify-center font-medium text-xs uppercase shrink-0">
+                        {customer.name ? (
+                          customer.name.charAt(0)
+                        ) : (
+                          <User className="w-4 h-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-medium text-black truncate">
+                          {customer.name || (
+                            <span className="text-[#686E7E] font-normal">
+                              Unknown
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-xs font-mono text-[#686E7E]">
+                          {customer.phone}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">
-                        {customer.name || <span className="text-slate-400 italic">Unknown Name</span>}
-                      </p>
-                      <p className="text-xs text-slate-500 flex items-center gap-1">
-                        <Phone className="w-3 h-3" /> {customer.phone}
-                      </p>
+                    <div className="grid grid-cols-2 gap-2 text-sm">
+                      <div className="bg-[#F0F1FA] rounded-xl p-2.5">
+                        <p className="text-[11px] font-mono uppercase text-[#686E7E]">
+                          Total Orders
+                        </p>
+                        <p className="font-mono font-medium text-black mt-0.5">
+                          {customer.totalOrdersCount ?? 0}
+                        </p>
+                      </div>
+                      <div className="bg-[#F0F1FA] rounded-xl p-2.5">
+                        <p className="text-[11px] font-mono uppercase text-[#686E7E]">
+                          Successful
+                        </p>
+                        <p className="font-mono font-medium text-[#15803D] mt-0.5">
+                          {customer.successfulOrdersCount ?? 0}
+                        </p>
+                      </div>
                     </div>
+                    <p className="text-xs font-mono text-[#686E7E] mt-2.5">
+                      Last order:{" "}
+                      {customer.lastOrderAt
+                        ? formatDate(customer.lastOrderAt)
+                        : "-"}
+                    </p>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div className="bg-slate-50 rounded-lg p-2">
-                      <p className="text-xs text-slate-500">Total Orders</p>
-                      <p className="font-medium text-slate-900">{customer.totalOrdersCount ?? 0}</p>
-                    </div>
-                    <div className="bg-emerald-50 rounded-lg p-2">
-                      <p className="text-xs text-emerald-700">Successful</p>
-                      <p className="font-medium text-emerald-700">{customer.successfulOrdersCount ?? 0}</p>
-                    </div>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-2">
-                    Last order: {customer.lastOrderAt ? formatDate(customer.lastOrderAt) : "-"}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
+                ))}
+              </div>
+            </>
+          )}
 
-        {totalPages > 1 && (
-          <div className="p-4 border-t border-slate-100 flex items-center justify-between">
-            <p className="text-sm text-slate-500">
-              Page {currentPage} of {totalPages}
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
+          {totalPages > 1 && (
+            <div className="p-4 border-t border-[#E4E6EF] flex items-center justify-between">
+              <p className="text-xs font-mono text-[#686E7E]">
+                Page {currentPage} of {totalPages}
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                  disabled={currentPage === totalPages}
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
-      </Card>
+          )}
+        </Card>
       </Reveal>
 
       <Modal
@@ -283,11 +329,11 @@ export default function AdminCustomersPage() {
         }
       >
         <form onSubmit={handleImportSubmit} className="space-y-4">
-          <p className="text-sm text-slate-600">
-            Paste phone numbers separated by spaces, commas, or new lines. They will automatically bypass the USSD web-order block.
+          <p className="text-sm text-[#686E7E]">
+            Paste phone numbers separated by spaces, commas, or new lines. They will bypass the USSD web-order block automatically.
           </p>
           <textarea
-            className="w-full h-32 rounded-xl border border-slate-200 p-3 text-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
+            className="w-full h-32 rounded-[12px] bg-[#F0F1FA] p-3.5 text-sm font-mono text-black placeholder:text-[#686E7E] focus:outline-none focus:ring-2 focus:ring-black/15"
             placeholder="0241234567, 0557654321..."
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
