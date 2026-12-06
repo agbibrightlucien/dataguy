@@ -10,6 +10,9 @@ import {
   aggregatePromotionQualifiers,
   selectRaffleWinners,
   selectMilestoneOrLeaderboardWinners,
+  resolvePromoSmsRecipients,
+  buildPromoLaunchSms,
+  isCustomerLaunchSmsEligible,
 } from "../services/promotionService.js";
 
 test("Commission math: Agent direct order above and below adminPrice", () => {
@@ -277,4 +280,148 @@ test("Milestone and Leaderboard winner selection respects earliest finisher, top
     new Set([leaderboardWinners[0].key]),
   );
   assert.equal(repeat.length, 0);
+});
+
+test("Launch SMS recipient filter requires 2+ total orders (any status) and uses last seller link", () => {
+  const orders = [
+    // Customer A: 1 failed + 1 pending across phone formats -> 2 total orders, last seller is subAgentB
+    {
+      customerPhone: "233241111111",
+      status: "failed",
+      createdAt: "2026-12-01T10:00:00Z",
+      seller: { paymentLinkCode: "agentA_code_111" },
+    },
+    {
+      customerPhone: "0241111111",
+      status: "pending",
+      createdAt: "2026-12-05T15:00:00Z",
+      seller: { paymentLinkCode: "subAgentB_code_222" },
+    },
+    // Customer B: only 1 completed order -> MUST be excluded (<= 1 total order)
+    {
+      customerPhone: "0552222222",
+      status: "completed",
+      createdAt: "2026-12-06T09:00:00Z",
+      seller: { paymentLinkCode: "agentA_code_111" },
+    },
+    // Customer C: 3 orders -> included, last seller is agentC
+    {
+      customerPhone: "0203333333",
+      status: "completed",
+      createdAt: "2026-12-04T12:00:00Z",
+      seller: { paymentLinkCode: "agentC_code_333" },
+    },
+    {
+      customerPhone: "+233203333333",
+      status: "completed",
+      createdAt: "2026-12-02T12:00:00Z",
+      seller: { paymentLinkCode: "agentA_code_111" },
+    },
+    {
+      customerPhone: "0203333333",
+      status: "cancelled",
+      createdAt: "2026-12-03T12:00:00Z",
+      seller: { paymentLinkCode: "agentA_code_111" },
+    },
+  ];
+
+  const recipients = resolvePromoSmsRecipients(orders, {
+    minTotalOrders: 2,
+    baseUrl: "https://www.dataguy.shop",
+  });
+
+  assert.equal(recipients.length, 2);
+
+  const custA = recipients.find((r) => r.phone === "0241111111");
+  assert.ok(custA);
+  assert.equal(custA.totalOrders, 2);
+  assert.equal(
+    custA.buyUrl,
+    "https://www.dataguy.shop/buy/subAgentB_code_222",
+  );
+
+  const custB = recipients.find((r) => r.phone === "0552222222");
+  assert.equal(custB, undefined);
+
+  const custC = recipients.find((r) => r.phone === "0203333333");
+  assert.ok(custC);
+  assert.equal(custC.totalOrders, 3);
+  assert.equal(custC.buyUrl, "https://www.dataguy.shop/buy/agentC_code_333");
+});
+
+test("Launch SMS builder stays strictly <= 160 pure ASCII chars and preserves full buy URL across all 4 types", () => {
+  const buyUrl = "https://www.dataguy.shop/buy/a03mu2eorknybkb5wyal58mp";
+  const cases = [
+    {
+      type: "PRICE_OVERRIDE",
+      name: "Super Long December Mega Flash Sale Weekend Extravaganza GH₵5",
+      endsAt: "2026-12-09T23:59:00Z",
+    },
+    {
+      type: "RAFFLE_DRAW",
+      name: "Weekend Raffle",
+      qualifyingNetwork: "MTN",
+      minVolumeMb: 10000,
+      endsAt: "2026-12-09T23:59:00Z",
+      rewardBundle: { network: "MTN", volume: "10GB" },
+    },
+    {
+      type: "MILESTONE_REWARD",
+      name: "Milestone Bonus",
+      minVolumeMb: 20000,
+      endsAt: "2026-12-09T23:59:00Z",
+      rewardBundle: { network: "MTN", volume: "2GB" },
+    },
+    {
+      type: "LEADERBOARD_REWARD",
+      name: "Top Buyers Sprint",
+      maxWinners: 3,
+      endsAt: "2026-12-09T23:59:00Z",
+      rewardBundle: { network: "TELECEL", volume: "10GB" },
+    },
+  ];
+
+  for (const promo of cases) {
+    const sms = buildPromoLaunchSms(promo, buyUrl);
+    assert.ok(sms.length <= 160, `SMS too long (${sms.length}): ${sms}`);
+    assert.ok(sms.endsWith(buyUrl), `SMS must end with full buy URL: ${sms}`);
+    assert.match(sms, /^[\x20-\x7E]+$/, `SMS must be pure GSM-7 ASCII: ${sms}`);
+  }
+});
+
+test("Launch SMS eligibility respects schedule window, sent flag, toggle, and customer audience", () => {
+  const now = new Date("2026-12-06T12:00:00Z");
+  const base = {
+    type: "PRICE_OVERRIDE",
+    targetAudience: "customer",
+    isActive: true,
+    sendLaunchSms: true,
+    launchSmsSentAt: null,
+    startsAt: "2026-12-06T08:00:00Z",
+    endsAt: "2026-12-08T08:00:00Z",
+  };
+
+  assert.equal(isCustomerLaunchSmsEligible(base, now), true);
+  assert.equal(
+    isCustomerLaunchSmsEligible({ ...base, launchSmsSentAt: now }, now),
+    false,
+  );
+  assert.equal(
+    isCustomerLaunchSmsEligible({ ...base, sendLaunchSms: false }, now),
+    false,
+  );
+  assert.equal(
+    isCustomerLaunchSmsEligible(
+      { ...base, startsAt: "2026-12-07T08:00:00Z" },
+      now,
+    ),
+    false,
+  );
+  assert.equal(
+    isCustomerLaunchSmsEligible(
+      { ...base, type: "LEADERBOARD_REWARD", targetAudience: "agent" },
+      now,
+    ),
+    false,
+  );
 });
