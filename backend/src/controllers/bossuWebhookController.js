@@ -191,6 +191,17 @@ export const bossuWebhook = async (req, res) => {
         customerPhone: updatedOrder.customerPhone,
         customerName: updatedOrder.customerName,
       });
+
+      import("../services/pushNotificationService.js")
+        .then(({ notifyOrderDeliveredPush }) =>
+          notifyOrderDeliveredPush(updatedOrder),
+        )
+        .catch((err) =>
+          logger.error("Failed to send Bossu delivery push notification", {
+            orderId: updatedOrder.id,
+            error: err.message,
+          }),
+        );
     }
 
     logger.success("Order status updated from Bossu webhook", {
