@@ -9,6 +9,7 @@ import {
   Wallet,
   ArrowDownToLine,
   User,
+  ShieldCheck,
   Settings,
   LogOut,
   X,
@@ -276,15 +277,13 @@ export default function DashboardLayout() {
       {/* Card 3: Compact Profile Card */}
       <div className="bg-white rounded-[16px] p-3.5 lusion-shadow flex items-center justify-between gap-2">
         <Link to="/profile" className="flex items-center gap-3 min-w-0">
-          <img
-            src={
-              adminMode
-                ? "/assets/avatar-admin.jpg"
-                : "/assets/avatar-seller.jpg"
-            }
-            alt={user?.name || "Account"}
-            className="w-9 h-9 rounded-full object-cover shrink-0 bg-[#E4E6EF]"
-          />
+          <div className="w-9 h-9 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+            {adminMode ? (
+              <ShieldCheck className="w-4 h-4" />
+            ) : (
+              <User className="w-4 h-4" />
+            )}
+          </div>
           <div className="min-w-0">
             <div className="text-[13px] font-medium text-black truncate">
               {user?.name || "Account"}
@@ -432,15 +431,13 @@ export default function DashboardLayout() {
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
                   className="flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full bg-white lusion-shadow hover:bg-[#E4E6EF]/60 transition-colors cursor-pointer"
                 >
-                  <img
-                    src={
-                      adminMode
-                        ? "/assets/avatar-admin.jpg"
-                        : "/assets/avatar-seller.jpg"
-                    }
-                    alt={user?.name || "User"}
-                    className="w-7 h-7 rounded-full object-cover"
-                  />
+                  <div className="w-7 h-7 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+                    {adminMode ? (
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                    ) : (
+                      <User className="w-3.5 h-3.5" />
+                    )}
+                  </div>
                   <span className="hidden sm:inline text-xs font-medium text-black max-w-[120px] truncate">
                     {user?.name}
                   </span>
