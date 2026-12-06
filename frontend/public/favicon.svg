@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="116" fill="#0B0C10"/>
+  <g transform="translate(-9, 0)">
+    <path
+      fill-rule="evenodd"
+      clip-rule="evenodd"
+      d="M168 134H256C323.379 134 378 188.621 378 256C378 323.379 323.379 378 256 378H168C159.163 378 152 370.837 152 362V150C152 141.163 159.163 134 168 134ZM206 188V324H256C293.555 324 324 293.555 324 256C324 218.445 293.555 188 256 188H206Z"
+      fill="#FFFFFF"
+    />
+    <circle cx="256" cy="256" r="32" fill="#1A2FFB"/>
+  </g>
+</svg>

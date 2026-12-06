@@ -13,7 +13,7 @@ self.addEventListener("push", (event) => {
     title: "DataGuy Update",
     body: "You have a new notification",
     url: "/dashboard",
-    icon: "/favicon.png",
+    icon: "/icon-192.png",
   };
 
   if (event.data) {
@@ -26,7 +26,7 @@ self.addEventListener("push", (event) => {
   }
 
   const iconUrl =
-    data.icon && data.icon !== "/logo192.png" ? data.icon : "/favicon.png";
+    data.icon && data.icon !== "/logo192.png" ? data.icon : "/icon-192.png";
 
   const options = {
     body: data.body,
