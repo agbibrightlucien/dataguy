@@ -12,6 +12,8 @@ import {
   CheckCircle,
   XCircle,
   Loader2,
+  ShieldCheck,
+  ShieldAlert,
 } from "lucide-react";
 import { Card, Button, Input, Badge, Modal, EmptyState, SkeletonTable, Reveal } from "../../components/ui";
 import { useNavigate } from "react-router-dom";
@@ -189,9 +191,31 @@ export default function AgentOrdersPage() {
                         </span>
                       </td>
                       <td className="px-5 py-4">
-                        <p className="text-sm font-semibold text-slate-900">
-                          {order.customerPhone}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-semibold text-slate-900">
+                            {order.customerPhone}
+                          </p>
+                          {order.bundle?.network === "MTN" &&
+                            order.mtnVerificationStatus === "verified" && (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                title="Verified MTN eTopup number"
+                              >
+                                <ShieldCheck className="w-3 h-3" />
+                                Verified
+                              </span>
+                            )}
+                          {order.bundle?.network === "MTN" &&
+                            order.mtnVerificationStatus === "unverified" && (
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded-md bg-amber-50 text-amber-700 border border-amber-200"
+                                title="Unverified MTN number"
+                              >
+                                <ShieldAlert className="w-3 h-3" />
+                                Unverified
+                              </span>
+                            )}
+                        </div>
                         {order.customerEmail && (
                           <p className="text-xs text-slate-500">
                             {order.customerEmail}
@@ -272,7 +296,23 @@ export default function AgentOrdersPage() {
                 >
                   <div className="flex items-start justify-between gap-3 mb-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 truncate">{order.customerPhone}</p>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="text-sm font-semibold text-slate-900 truncate">{order.customerPhone}</p>
+                        {order.bundle?.network === "MTN" &&
+                          order.mtnVerificationStatus === "verified" && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <ShieldCheck className="w-2.5 h-2.5" />
+                              Verified
+                            </span>
+                          )}
+                        {order.bundle?.network === "MTN" &&
+                          order.mtnVerificationStatus === "unverified" && (
+                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-50 text-amber-700 border border-amber-200">
+                              <ShieldAlert className="w-2.5 h-2.5" />
+                              Unverified
+                            </span>
+                          )}
+                      </div>
                       <span className="inline-block font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 mt-0.5">
                         {order.id.slice(0, 8)}
                       </span>
