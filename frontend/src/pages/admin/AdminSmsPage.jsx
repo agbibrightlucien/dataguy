@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Send, Users, UserCheck, MessageSquare, Phone, ListFilter } from "lucide-react";
+import {
+  Send,
+  Users,
+  UserCheck,
+  MessageSquare,
+  Phone,
+  ListFilter,
+} from "lucide-react";
 import { Card, Button, Input, Reveal } from "../../components/ui";
 import { adminApi } from "../../api";
 import toast from "react-hot-toast";
@@ -16,8 +23,8 @@ export default function AdminSmsPage() {
   const sendSmsMutation = useMutation({
     mutationFn: (data) => adminApi.sendSMS(data),
     onSuccess: (res) => {
-      toast.success(res.data?.message || "SMS dispatched successfully!");
-      setMessage(""); // Clear message after success
+      toast.success(res.data?.message || "SMS dispatched successfully");
+      setMessage("");
     },
     onError: (err) => {
       toast.error(err.response?.data?.message || "Failed to send SMS.");
@@ -51,32 +58,34 @@ export default function AdminSmsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="animate-fade-in-up">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-          SMS Notifications
+      <div>
+        <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#686E7E]">
+          Communications
+        </p>
+        <h1 className="text-3xl font-normal tracking-[-0.03em] text-black mt-1">
+          SMS Broadcast
         </h1>
-        <p className="text-slate-500">
-          Send SMS messages to customers, agents, or a specific number.
+        <p className="text-sm text-[#686E7E] mt-1">
+          Send SMS messages to customers, agents, or a specific phone number.
         </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <Reveal className="md:col-span-2">
-          <Card className="p-6 rounded-2xl">
+          <Card className="p-6">
             <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Target Selection */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-[11px] font-mono uppercase tracking-[0.08em] text-[#686E7E] mb-3">
                   Select Recipients
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                   {[
                     { id: "all_customers", label: "All Customers", icon: Users },
                     { id: "all_agents", label: "All Agents", icon: Users },
                     { id: "active_agents", label: "Active Agents", icon: UserCheck },
-                    { id: "both", label: "Everyone (Both)", icon: MessageSquare },
-                    { id: "specific", label: "Specific Number", icon: Phone },
-                    { id: "order_status", label: "By Order Status", icon: ListFilter },
+                    { id: "both", label: "Everyone", icon: MessageSquare },
+                    { id: "specific", label: "Single Number", icon: Phone },
+                    { id: "order_status", label: "By Status", icon: ListFilter },
                   ].map((option) => {
                     const Icon = option.icon;
                     const isActive = target === option.id;
@@ -85,26 +94,31 @@ export default function AdminSmsPage() {
                         key={option.id}
                         type="button"
                         onClick={() => setTarget(option.id)}
-                        className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all ${
+                        className={`flex flex-col items-center justify-center p-3.5 rounded-[14px] transition-all ${
                           isActive
-                            ? "border-brand-600 bg-brand-50 text-brand-700"
-                            : "border-slate-200 bg-white hover:border-brand-200 hover:bg-slate-50 text-slate-600"
+                            ? "bg-black text-white"
+                            : "bg-[#F0F1FA] text-[#2B2E3A] hover:bg-[#E4E6EF]"
                         }`}
                       >
-                        <Icon className={`w-6 h-6 mb-2 ${isActive ? "text-brand-600" : "text-slate-400"}`} />
-                        <span className="text-xs font-semibold text-center">{option.label}</span>
+                        <Icon
+                          className={`w-4 h-4 mb-2 ${
+                            isActive ? "text-white" : "text-[#686E7E]"
+                          }`}
+                        />
+                        <span className="text-[11px] font-medium text-center leading-tight">
+                          {option.label}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Specific Number Input */}
               {target === "specific" && (
-                <div className="animate-in fade-in slide-in-from-top-2 duration-300">
+                <div>
                   <Input
                     label="Phone Number"
-                    placeholder="e.g. 0541234567"
+                    placeholder="Example: 0541234567"
                     value={customNumber}
                     onChange={(e) => setCustomNumber(e.target.value)}
                     required
@@ -112,20 +126,21 @@ export default function AdminSmsPage() {
                 </div>
               )}
 
-              {/* Order Status Inputs */}
               {target === "order_status" && (
-                <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-4">
+                <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Select Order Status
+                    <label className="block text-[11px] font-mono uppercase tracking-[0.08em] text-[#686E7E] mb-1.5">
+                      Order Status
                     </label>
                     <select
                       value={orderStatus}
                       onChange={(e) => setOrderStatus(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 p-2.5 shadow-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500 sm:text-sm"
+                      className="w-full h-11 rounded-[12px] bg-[#F0F1FA] px-3.5 text-sm text-black focus:outline-none focus:ring-2 focus:ring-black/15"
                       required
                     >
-                      <option value="" disabled>Select a status</option>
+                      <option value="" disabled>
+                        Select a status
+                      </option>
                       <option value="pending">Pending</option>
                       <option value="processing">Processing</option>
                       <option value="completed">Completed</option>
@@ -147,47 +162,53 @@ export default function AdminSmsPage() {
                       onChange={(e) => setEndDate(e.target.value)}
                     />
                   </div>
-                  <p className="text-xs text-slate-500">
-                    If no dates are selected, it will send to all orders with this status.
+                  <p className="text-xs text-[#686E7E]">
+                    If no dates are chosen, the SMS is sent to all orders matching that status.
                   </p>
                 </div>
               )}
 
-              {/* Message Input */}
               <div>
-                <div className="flex justify-between items-center mb-1">
-                  <label htmlFor="message" className="block text-sm font-medium text-slate-700">
+                <div className="flex justify-between items-center mb-1.5">
+                  <label
+                    htmlFor="message"
+                    className="block text-[11px] font-mono uppercase tracking-[0.08em] text-[#686E7E]"
+                  >
                     Message Content
                   </label>
-                  <span className={`text-xs ${message.length > 160 ? "text-amber-600 font-medium" : "text-slate-400"}`}>
-                    {message.length} chars {message.length > 160 && "(Might be split into multiple SMS)"}
+                  <span
+                    className={`text-xs font-mono ${
+                      message.length > 160 ? "text-[#B45309]" : "text-[#686E7E]"
+                    }`}
+                  >
+                    {message.length} chars{" "}
+                    {message.length > 160 && "(Multiple SMS segments)"}
                   </span>
                 </div>
                 <textarea
                   id="message"
-                  className="w-full h-32 rounded-xl border border-slate-300 p-3 shadow-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500 sm:text-sm transition-shadow resize-none"
-                  placeholder="Type your message here..."
+                  className="w-full h-32 rounded-[12px] bg-[#F0F1FA] p-3.5 text-sm text-black placeholder:text-[#686E7E] focus:outline-none focus:ring-2 focus:ring-black/15 resize-none"
+                  placeholder="Write your SMS message..."
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   required
                 />
               </div>
 
-              {/* Submit Button */}
-              <div className="flex justify-end pt-2 border-t border-slate-100">
+              <div className="flex justify-end pt-3 border-t border-[#E4E6EF]">
                 <Button
                   type="submit"
                   disabled={sendSmsMutation.isPending}
-                  className="shimmer-sweep w-full sm:w-auto flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto"
                 >
                   {sendSmsMutation.isPending ? (
                     <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <div className="w-4 h-4 mr-2 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       Sending...
                     </>
                   ) : (
                     <>
-                      <Send className="w-4 h-4" />
+                      <Send className="w-4 h-4 mr-2" />
                       Send SMS
                     </>
                   )}
@@ -197,25 +218,30 @@ export default function AdminSmsPage() {
           </Card>
         </Reveal>
 
-        {/* Info Box */}
-        <Reveal delay={120}>
-          <Card className="p-6 bg-brand-50/60 border-none shadow-inner rounded-2xl">
-            <h3 className="font-display font-semibold text-slate-900 mb-3 flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-brand-600" />
-              SMS Info
+        <Reveal delay={80}>
+          <Card className="p-6 bg-black text-white">
+            <h3 className="text-xs font-mono uppercase tracking-[0.12em] text-[#A0A5B5] mb-4 flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-white" />
+              SMS Notes
             </h3>
-            <ul className="text-sm text-slate-600 space-y-3">
+            <ul className="text-sm text-[#D6D9E4] space-y-4 leading-relaxed">
               <li>
-                <span className="font-medium text-slate-900 block">Sender ID:</span>
-                Your registered MoolreSender ID will be used automatically.
+                <span className="text-xs font-mono uppercase text-white block mb-0.5">
+                  Sender ID
+                </span>
+                Your registered Moolre Sender ID is applied automatically.
               </li>
               <li>
-                <span className="font-medium text-slate-900 block">Length limit:</span>
-                Standard SMS limits are 160 characters. Longer messages will be split into multiple segments and billed accordingly.
+                <span className="text-xs font-mono uppercase text-white block mb-0.5">
+                  Length Limit
+                </span>
+                One standard SMS holds 160 characters. Longer messages split into multiple segments.
               </li>
               <li>
-                <span className="font-medium text-slate-900 block">Recipients:</span>
-                Duplicates are automatically filtered out before sending.
+                <span className="text-xs font-mono uppercase text-white block mb-0.5">
+                  Recipients
+                </span>
+                Duplicate phone numbers are filtered out before dispatch.
               </li>
             </ul>
           </Card>
