@@ -4,25 +4,26 @@ import { Loader2 } from "lucide-react";
 
 const variants = {
   primary:
-    "bg-brand-600 text-white shadow-sm shadow-brand-600/30 hover:bg-brand-700 hover:shadow-brand-600/40 focus:ring-brand-500",
+    "bg-black text-white hover:bg-[#1A2FFB] focus:ring-black/20",
   secondary:
-    "bg-brand-50 text-brand-700 hover:bg-brand-100 focus:ring-brand-400",
+    "bg-[#F0F1FA] text-black hover:bg-[#E4E6EF] focus:ring-black/15",
   success:
-    "bg-action-600 text-white shadow-sm shadow-action-600/30 hover:bg-action-700 hover:shadow-action-600/40 focus:ring-action-500",
+    "bg-[#15803D] text-white hover:bg-[#166534] focus:ring-emerald-500/25",
   danger:
-    "bg-red-600 text-white shadow-sm shadow-red-600/20 hover:bg-red-700 focus:ring-red-500",
+    "bg-[#DC2626] text-white hover:bg-[#B91C1C] focus:ring-red-500/25",
   warning:
-    "bg-amber-500 text-white shadow-sm shadow-amber-500/20 hover:bg-amber-600 focus:ring-amber-500",
+    "bg-[#B45309] text-white hover:bg-[#92400E] focus:ring-amber-500/25",
   outline:
-    "border border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 focus:ring-brand-400",
-  ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus:ring-slate-400",
-  link: "text-brand-600 hover:text-brand-700 underline-offset-4 hover:underline",
+    "bg-white text-black lusion-shadow hover:bg-[#1A2FFB] hover:text-white focus:ring-black/15",
+  ghost:
+    "text-[#686E7E] hover:bg-[#F0F1FA] hover:text-black focus:ring-black/10",
+  link: "text-black hover:text-[#1A2FFB] underline-offset-4 hover:underline",
 };
 
 const sizes = {
-  sm: "h-8 px-3 text-sm",
-  md: "h-10 px-4 text-sm",
-  lg: "h-12 px-6 text-base",
+  sm: "h-9 px-4 text-xs",
+  md: "h-10 px-5 text-sm",
+  lg: "h-12 px-7 text-sm",
   icon: "h-10 w-10",
 };
 
@@ -37,19 +38,19 @@ const Button = forwardRef(
       children,
       ...props
     },
-    ref,
+    ref
   ) => {
     return (
       <button
         ref={ref}
         disabled={disabled || isLoading}
         className={cn(
-          "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-150 active:scale-[0.98]",
-          "focus:outline-none focus:ring-2 focus:ring-offset-2",
-          "disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100",
-          variants[variant],
-          sizes[size],
-          className,
+          "inline-flex items-center justify-center gap-2 rounded-full font-medium transition-all duration-300 ease-[cubic-bezier(0.4,0,0.1,1)] active:scale-[0.98] cursor-pointer",
+          "focus:outline-none focus:ring-2 focus:ring-offset-1",
+          "disabled:pointer-events-none disabled:opacity-45 disabled:active:scale-100",
+          variants[variant] || variants.primary,
+          sizes[size] || sizes.md,
+          className
         )}
         {...props}
       >
@@ -57,7 +58,7 @@ const Button = forwardRef(
         {children}
       </button>
     );
-  },
+  }
 );
 
 Button.displayName = "Button";
