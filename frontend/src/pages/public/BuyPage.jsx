@@ -1026,14 +1026,14 @@ export default function BuyPage() {
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
               <Button
                 variant="secondary"
-                className="flex-1 h-11"
+                className="w-full sm:flex-1"
                 onClick={handleCancelUnverifiedOrder}
               >
                 Cancel order
               </Button>
               <Button
                 variant="primary"
-                className="flex-1 h-11"
+                className="w-full sm:flex-1"
                 onClick={handleConfirmUnverifiedProceed}
                 disabled={createOrder.isPending}
               >
