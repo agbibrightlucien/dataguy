@@ -503,7 +503,7 @@ export default function DashboardLayout() {
             <Button
               variant="secondary"
               onClick={() => setShowWhatsAppPopup(false)}
-              className="flex-1"
+              className="w-full sm:flex-1"
             >
               Maybe later
             </Button>
@@ -512,7 +512,7 @@ export default function DashboardLayout() {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setShowWhatsAppPopup(false)}
-              className="flex-1 inline-flex items-center justify-center gap-2 h-10 px-5 rounded-full text-sm font-medium bg-black text-white hover:bg-[#1A2FFB] transition-colors"
+              className="w-full sm:flex-1 inline-flex items-center justify-center gap-2 h-11 min-h-11 px-5 rounded-full text-sm font-medium bg-black text-white hover:bg-[#1A2FFB] transition-colors"
             >
               <MessageCircle className="w-4 h-4" />
               Join channel
