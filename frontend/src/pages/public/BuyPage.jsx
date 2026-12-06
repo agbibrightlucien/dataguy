@@ -163,6 +163,59 @@ export default function BuyPage() {
   const [isValidatingName, setIsValidatingName] = useState(false);
   const [nameValidationSuccess, setNameValidationSuccess] = useState(null);
 
+  // Hubnet MTN eTopup verification state
+  const [isCheckingMtn, setIsCheckingMtn] = useState(false);
+  const [mtnVerification, setMtnVerification] = useState(null);
+  const [unverifiedModalOpen, setUnverifiedModalOpen] = useState(false);
+  const [pendingSubmitData, setPendingSubmitData] = useState(null);
+  const [submittingMtnCheck, setSubmittingMtnCheck] = useState(false);
+
+  // Watch phone input to check MTN verification status with Hubnet when MTN bundle is selected
+  useEffect(() => {
+    const phone = normalizePhone(customerPhone || "");
+    const detectedNetwork = getNetworkFromPhone(phone);
+
+    if (
+      selectedBundle?.network === "MTN" &&
+      phone.match(/^0\d{9}$/) &&
+      detectedNetwork === "MTN"
+    ) {
+      let active = true;
+      const timer = setTimeout(async () => {
+        setIsCheckingMtn(true);
+        try {
+          const res = await paymentsApi.verifyMtnNumber(phone);
+          if (active && res?.success) {
+            setMtnVerification({
+              number: phone,
+              status: res.status,
+              verified: res.verified === true,
+            });
+          } else if (active) {
+            setMtnVerification(null);
+          }
+        } catch (err) {
+          if (active) {
+            console.warn("MTN verification check skipped:", err?.message || err);
+            setMtnVerification(null);
+          }
+        } finally {
+          if (active) {
+            setIsCheckingMtn(false);
+          }
+        }
+      }, 350);
+
+      return () => {
+        active = false;
+        clearTimeout(timer);
+      };
+    }
+
+    setMtnVerification(null);
+    setIsCheckingMtn(false);
+  }, [customerPhone, selectedBundle]);
+
   // Watch phone input to automatically validate recipient name using Moolre
   useEffect(() => {
     const phone = normalizePhone(customerPhone || "");
@@ -328,40 +381,17 @@ export default function BuyPage() {
     return [...new Set(bundles.map((b) => b.network))];
   }, [bundles]);
 
-  // Handle purchase
-  const onSubmit = (data) => {
-    if (!selectedBundle) {
-      toast.error("Please select a data bundle");
-      return;
-    }
-
-    // 1. Recipient phone & network validation
+  // Execute order creation & payment once all checks (and any unverified MTN consent) pass
+  const executeOrderSubmission = (data) => {
     const recipientPhone = normalizePhone(data.customerPhone);
     const recipientInferredNetwork = getNetworkFromPhone(recipientPhone);
 
-    if (!recipientInferredNetwork) {
-      toast.error(
-        "Could not detect network from the recipient phone number. Please enter a valid Ghanaian phone number.",
-      );
-      return;
-    }
-
-    const isAirtelTigoMatch =
-      (recipientInferredNetwork === "AIRTELTIGO" || recipientInferredNetwork === "AT") &&
-      (selectedBundle.network === "AIRTELTIGO" || selectedBundle.network === "AT");
-
-    if (recipientInferredNetwork !== selectedBundle.network && !isAirtelTigoMatch) {
-      toast.error(
-        `The selected bundle is for ${selectedBundle.network === "AIRTELTIGO" ? "AT Big Time" : selectedBundle.network === "AT" ? "AT iSHARE" : selectedBundle.network} but your recipient number is ${recipientInferredNetwork === "AIRTELTIGO" ? "AT Big Time" : recipientInferredNetwork === "AT" ? "AT iSHARE" : recipientInferredNetwork}. Please enter a matching recipient number.`,
-      );
-      return;
-    }
-
-    // 2. Payment phone & payment network calculation (for Moolre)
+    // Payment phone & payment network calculation (for Moolre)
     const isMoolre = settings?.activePaymentProvider === "moolre";
-    const rawPaymentPhone = isMoolre && !data.sameAsRecipientPhone && data.paymentPhone
-      ? data.paymentPhone
-      : data.customerPhone;
+    const rawPaymentPhone =
+      isMoolre && !data.sameAsRecipientPhone && data.paymentPhone
+        ? data.paymentPhone
+        : data.customerPhone;
 
     const payPhone = normalizePhone(rawPaymentPhone);
     const payNetwork = getNetworkFromPhone(payPhone) || recipientInferredNetwork;
@@ -392,7 +422,7 @@ export default function BuyPage() {
       {
         onSuccess: (response) => {
           if (isPushSupported() && getNotificationPermissionState() === "granted") {
-            subscribeUserToPush(payPhone, "customer").catch((err) => {
+            subscribeUserToPush(recipientPhone, "customer").catch((err) => {
               console.warn("Silent push subscription update failed:", err);
             });
           }
@@ -411,12 +441,96 @@ export default function BuyPage() {
               { duration: 8000 },
             );
             setTimeout(() => {
-              window.location.href = `/track?phone=${paymentPhone}`;
+              window.location.href = `/track?phone=${recipientPhone}`;
             }, 5000);
           }
         },
       },
     );
+  };
+
+  // Handle purchase
+  const onSubmit = async (data) => {
+    if (!selectedBundle) {
+      toast.error("Please select a data bundle");
+      return;
+    }
+
+    // 1. Recipient phone & network validation
+    const recipientPhone = normalizePhone(data.customerPhone);
+    const recipientInferredNetwork = getNetworkFromPhone(recipientPhone);
+
+    if (!recipientInferredNetwork) {
+      toast.error(
+        "Could not detect network from the recipient phone number. Please enter a valid Ghanaian phone number.",
+      );
+      return;
+    }
+
+    const isAirtelTigoMatch =
+      (recipientInferredNetwork === "AIRTELTIGO" || recipientInferredNetwork === "AT") &&
+      (selectedBundle.network === "AIRTELTIGO" || selectedBundle.network === "AT");
+
+    if (recipientInferredNetwork !== selectedBundle.network && !isAirtelTigoMatch) {
+      toast.error(
+        `The selected bundle is for ${selectedBundle.network === "AIRTELTIGO" ? "AT Big Time" : selectedBundle.network === "AT" ? "AT iSHARE" : selectedBundle.network} but your recipient number is ${recipientInferredNetwork === "AIRTELTIGO" ? "AT Big Time" : recipientInferredNetwork === "AT" ? "AT iSHARE" : recipientInferredNetwork}. Please enter a matching recipient number.`,
+      );
+      return;
+    }
+
+    // 2. For MTN bundles, verify with Hubnet before proceeding to payment
+    if (selectedBundle.network === "MTN") {
+      let verificationResult =
+        mtnVerification && mtnVerification.number === recipientPhone
+          ? mtnVerification
+          : null;
+
+      if (!verificationResult) {
+        setSubmittingMtnCheck(true);
+        try {
+          const res = await paymentsApi.verifyMtnNumber(recipientPhone);
+          if (res?.success) {
+            verificationResult = {
+              number: recipientPhone,
+              status: res.status,
+              verified: res.verified === true,
+            };
+            setMtnVerification(verificationResult);
+          }
+        } catch (err) {
+          console.warn(
+            "MTN verification unavailable at submit, proceeding normally:",
+            err?.message || err,
+          );
+        } finally {
+          setSubmittingMtnCheck(false);
+        }
+      }
+
+      // If number is NOT verified, require customer agreement before payment
+      if (verificationResult && !verificationResult.verified) {
+        setPendingSubmitData(data);
+        setUnverifiedModalOpen(true);
+        return;
+      }
+    }
+
+    executeOrderSubmission(data);
+  };
+
+  const handleConfirmUnverifiedProceed = () => {
+    const dataToSubmit = pendingSubmitData;
+    setUnverifiedModalOpen(false);
+    setPendingSubmitData(null);
+    if (dataToSubmit) {
+      executeOrderSubmission(dataToSubmit);
+    }
+  };
+
+  const handleCancelUnverifiedOrder = () => {
+    setUnverifiedModalOpen(false);
+    setPendingSubmitData(null);
+    toast("Order cancelled.", { icon: "ℹ️" });
   };
 
   const handleVerifyOtp = async () => {
@@ -809,6 +923,28 @@ export default function BuyPage() {
                       Unable to auto-verify recipient name
                     </p>
                   )}
+                  {selectedBundle?.network === "MTN" && isCheckingMtn && (
+                    <p className="text-xs text-slate-500 mt-1 flex items-center gap-1 font-medium">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Checking MTN number verification...
+                    </p>
+                  )}
+                  {selectedBundle?.network === "MTN" &&
+                    !isCheckingMtn &&
+                    mtnVerification &&
+                    !mtnVerification.verified && (
+                      <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <p className="leading-relaxed">
+                          This MTN number is not verified. Because it is not
+                          verified, delivery will take{" "}
+                          <span className="font-semibold">
+                            much longer than usual
+                          </span>
+                          . You will be asked to confirm before paying.
+                        </p>
+                      </div>
+                    )}
                 </div>
 
                 <div className="space-y-1">
@@ -890,9 +1026,18 @@ export default function BuyPage() {
                   type="submit"
                   variant="success"
                   className="shimmer-sweep w-full h-12 text-[15px] font-bold shadow-lg shadow-action-500/30 hover:-translate-y-0.5 transition-all mt-4"
-                  disabled={!selectedBundle || createOrder.isPending}
+                  disabled={
+                    !selectedBundle ||
+                    createOrder.isPending ||
+                    submittingMtnCheck
+                  }
                 >
-                  {createOrder.isPending ? (
+                  {submittingMtnCheck ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin mr-2" />
+                      Checking MTN Number...
+                    </>
+                  ) : createOrder.isPending ? (
                     <>
                       <Loader2 className="w-5 h-5 animate-spin mr-2" />
                       Processing...
@@ -945,6 +1090,59 @@ export default function BuyPage() {
           </p>
         </div>
       </footer>
+
+      {/* Unverified MTN Delivery Delay Confirmation Modal */}
+      {unverifiedModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+          <Card className="max-w-md w-full p-6 bg-white animate-in zoom-in-95">
+            <div className="flex items-start gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-5 h-5 text-amber-600" />
+              </div>
+              <div>
+                <h3 className="text-lg font-display font-bold text-slate-900">
+                  Unverified MTN Number
+                </h3>
+                <p className="text-xs text-amber-700 font-medium mt-0.5">
+                  Delivery Delay Notice
+                </p>
+              </div>
+            </div>
+            <p className="text-sm text-slate-600 leading-relaxed mb-6">
+              The number{" "}
+              <span className="font-mono font-semibold text-slate-900">
+                {mtnVerification?.number || normalizePhone(customerPhone || "")}
+              </span>{" "}
+              is currently not verified. Because your number is not verified, it
+              will take{" "}
+              <span className="font-semibold text-slate-900">
+                much longer than usual
+              </span>{" "}
+              for you to receive your data bundle purchase.
+            </p>
+            <p className="text-sm text-slate-600 mb-6">
+              Would you still like to proceed with payment, or cancel this order?
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Button
+                variant="outline"
+                className="flex-1 rounded-xl h-11"
+                onClick={handleCancelUnverifiedOrder}
+              >
+                Cancel Order
+              </Button>
+              <Button
+                variant="primary"
+                className="flex-1 rounded-xl h-11"
+                onClick={handleConfirmUnverifiedProceed}
+                disabled={createOrder.isPending}
+              >
+                I Agree, Proceed to Pay
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
 
       {/* Moolre OTP Modal */}
       {otpModalOpen && (
