@@ -484,6 +484,7 @@ export const verifyProcessingBossuOrders = async () => {
       },
       select: {
         id: true,
+        sellerId: true,
         providerOrderId: true,
         customerPhone: true,
         customerName: true,
@@ -539,6 +540,17 @@ export const verifyProcessingBossuOrders = async () => {
             customerPhone: order.customerPhone,
             customerName: order.customerName,
           });
+
+          import("./pushNotificationService.js")
+            .then(({ notifyOrderDeliveredPush }) =>
+              notifyOrderDeliveredPush(order),
+            )
+            .catch((err) =>
+              logger.error("Failed to send Bossu poll delivery push", {
+                orderId: order.id,
+                error: err.message,
+              }),
+            );
 
           results.completed++;
           logger.success("Bossu order resolved via polling", {
@@ -630,6 +642,7 @@ export const verifyProcessingHubnetOrders = async () => {
       },
       select: {
         id: true,
+        sellerId: true,
         providerOrderId: true,
         customerPhone: true,
         customerName: true,
@@ -685,6 +698,17 @@ export const verifyProcessingHubnetOrders = async () => {
             customerPhone: order.customerPhone,
             customerName: order.customerName,
           });
+
+          import("./pushNotificationService.js")
+            .then(({ notifyOrderDeliveredPush }) =>
+              notifyOrderDeliveredPush(order),
+            )
+            .catch((err) =>
+              logger.error("Failed to send Hubnet poll delivery push", {
+                orderId: order.id,
+                error: err.message,
+              }),
+            );
 
           results.completed++;
           logger.success("Hubnet order resolved via polling", {
