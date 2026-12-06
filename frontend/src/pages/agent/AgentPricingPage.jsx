@@ -9,6 +9,7 @@ import {
   SkeletonTable,
   Reveal,
   CarrierLogo,
+  ActivePromoNotice,
 } from "../../components/ui";
 import { pricingApi } from "../../api";
 import { formatCurrency } from "../../utils/formatters";
@@ -210,6 +211,9 @@ export default function AgentPricingPage() {
           </Button>
         </div>
       </div>
+
+      {/* Live Admin Promotion Notice */}
+      <ActivePromoNotice />
 
       {/* Network Selector Tabs + Quick Markup Bar */}
       {!isLoading && availableNetworks.length > 0 && (
