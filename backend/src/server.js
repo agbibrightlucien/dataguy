@@ -8,6 +8,7 @@ import { initDatabase, closeDatabase } from "./config/database.js";
 import { validateEnv } from "./config/env.js";
 import { logger } from "./utils/logger.js";
 import { verifyAllPendingPayments } from "./services/paymentVerificationService.js";
+import { checkAndDispatchStartedPromotionSms } from "./services/promotionService.js";
 
 const PORT = process.env.PORT || 3000;
 const NODE_ENV = process.env.NODE_ENV || "development";
@@ -18,6 +19,13 @@ const VERIFICATION_INTERVAL_MS = parseInt(
   10,
 );
 let verificationIntervalId = null;
+
+// Promotion launch SMS scheduler interval (default: 1 minute)
+const PROMOTION_SCHEDULER_INTERVAL_MS = parseInt(
+  process.env.PROMOTION_SCHEDULER_INTERVAL_MS || "60000",
+  10,
+);
+let promotionSchedulerIntervalId = null;
 
 // Global error handlers - MUST be set before any async operations
 // Handle uncaught exceptions (synchronous errors)
@@ -85,6 +93,9 @@ const startServer = async () => {
 
       // Start background payment verification
       startPaymentVerificationInterval();
+
+      // Start background promotion launch SMS scheduler
+      startPromotionSchedulerInterval();
     });
 
     // Handle server errors (e.g., port already in use)
@@ -167,6 +178,49 @@ const startPaymentVerificationInterval = () => {
   }, 30000);
 };
 
+/**
+ * Start background promotion scheduler interval.
+ * Checks every minute for active scheduled promotions that have reached
+ * their start time and sends personalized launch SMS to repeat customers.
+ */
+const startPromotionSchedulerInterval = () => {
+  if (PROMOTION_SCHEDULER_INTERVAL_MS <= 0) {
+    logger.info("Background promotion SMS scheduler disabled");
+    return;
+  }
+
+  logger.info("Starting background promotion SMS scheduler", {
+    intervalMs: PROMOTION_SCHEDULER_INTERVAL_MS,
+  });
+
+  promotionSchedulerIntervalId = setInterval(async () => {
+    try {
+      const result = await checkAndDispatchStartedPromotionSms();
+      if (result.dispatched > 0) {
+        logger.success("Scheduled promotion launch SMS dispatched", result);
+      }
+    } catch (error) {
+      logger.error("Background promotion SMS scheduler error", {
+        error: error.message,
+      });
+    }
+  }, PROMOTION_SCHEDULER_INTERVAL_MS);
+
+  // Run initial check 15 seconds after startup
+  setTimeout(async () => {
+    try {
+      const result = await checkAndDispatchStartedPromotionSms();
+      if (result.dispatched > 0) {
+        logger.success("Initial promotion launch SMS check dispatched", result);
+      }
+    } catch (error) {
+      logger.error("Initial promotion SMS scheduler error", {
+        error: error.message,
+      });
+    }
+  }, 15000);
+};
+
 // Graceful shutdown handler
 const gracefulShutdown = async (signal) => {
   logger.info("Graceful shutdown initiated", { signal });
@@ -175,6 +229,12 @@ const gracefulShutdown = async (signal) => {
   if (verificationIntervalId) {
     clearInterval(verificationIntervalId);
     logger.info("Background payment verification stopped");
+  }
+
+  // Clear promotion launch SMS scheduler interval
+  if (promotionSchedulerIntervalId) {
+    clearInterval(promotionSchedulerIntervalId);
+    logger.info("Background promotion SMS scheduler stopped");
   }
 
   // Prevent new requests
