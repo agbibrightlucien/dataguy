@@ -147,6 +147,12 @@ export default function DashboardLayout() {
   const totalWalletBalance = totalWalletBalanceData?.totalBalance || "0.00";
 
   const navItems = adminMode ? adminNavItems : agentNavItems;
+  const activeNavItem =
+    navItems.find((item) =>
+      item.end
+        ? location.pathname === item.to
+        : location.pathname.startsWith(item.to),
+    ) || navItems[0];
   const storeCode = user?.paymentLinkCode || user?.referralCode || "";
   const storeUrl = storeCode
     ? `${window.location.origin}/buy/${storeCode}`
@@ -194,10 +200,10 @@ export default function DashboardLayout() {
               end={item.end}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) =>
-                `flex items-center justify-between px-3 py-2.5 rounded-[10px] text-[13.5px] transition-colors duration-200 ${
+                `flex items-center justify-between px-3 py-2.5 rounded-[10px] text-[13.5px] transition-all duration-200 ${
                   isActive
                     ? "bg-[#F0F1FA] text-black font-medium"
-                    : "text-[#686E7E] hover:bg-[#F8F9FD] hover:text-black font-normal"
+                    : "text-[#686E7E] hover:bg-[#F8F9FD] hover:text-black hover:translate-x-0.5 font-normal"
                 }`
               }
             >
@@ -205,7 +211,7 @@ export default function DashboardLayout() {
                 <>
                   <span>{item.label}</span>
                   {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-black shrink-0" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#1A2FFB] shrink-0" />
                   )}
                 </>
               )}
@@ -233,7 +239,7 @@ export default function DashboardLayout() {
 
       {/* Card 2: Obsidian Utility Card (Hubnet Balance for Admin / Store Link for Agent) */}
       {adminMode ? (
-        <div className="bg-black text-white rounded-[18px] p-5">
+        <div className="bg-black text-white rounded-[18px] p-5 card-hover-lift">
           <div className="flex items-center justify-between mb-2">
             <span className="font-mono text-[10px] tracking-[0.08em] text-[#9BA0AE] uppercase">
               Hubnet Wallet
@@ -259,7 +265,7 @@ export default function DashboardLayout() {
           </p>
         </div>
       ) : storeCode ? (
-        <div className="bg-black text-white rounded-[18px] p-5">
+        <div className="bg-black text-white rounded-[18px] p-5 card-hover-lift">
           <span className="font-mono text-[10px] tracking-[0.08em] text-[#9BA0AE] uppercase block mb-1.5">
             Your Store Link
           </span>
@@ -354,6 +360,10 @@ export default function DashboardLayout() {
               >
                 DATAGUY
               </Link>
+              <span className="hidden lg:inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.09em] text-[#686E7E]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#1A2FFB]" />
+                <span>({activeNavItem?.label || "Portal"})</span>
+              </span>
             </div>
 
             {/* Right Telemetry (Admin live balances) + Account Dropdown */}
@@ -519,7 +529,9 @@ export default function DashboardLayout() {
               className="mb-5"
             />
           )}
-          <Outlet />
+          <div key={location.pathname} className="page-enter">
+            <Outlet />
+          </div>
         </main>
       </div>
 
