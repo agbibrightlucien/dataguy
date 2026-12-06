@@ -3,7 +3,7 @@ import { cn } from "../../utils/helpers";
 export function Skeleton({ className, ...props }) {
   return (
     <div
-      className={cn("animate-pulse rounded-md bg-slate-200", className)}
+      className={cn("animate-pulse rounded-lg bg-[#E4E6EF]", className)}
       {...props}
     />
   );
@@ -26,11 +26,11 @@ export function SkeletonCard({ className }) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-slate-200 bg-white p-6",
-        className,
+        "rounded-[20px] bg-white p-6 lusion-shadow",
+        className
       )}
     >
-      <Skeleton className="h-8 w-1/2 mb-4" />
+      <Skeleton className="h-7 w-1/2 mb-4" />
       <SkeletonText lines={3} />
     </div>
   );
@@ -39,13 +39,11 @@ export function SkeletonCard({ className }) {
 export function SkeletonTable({ rows = 5, columns = 4, className }) {
   return (
     <div className={cn("space-y-3", className)}>
-      {/* Header */}
       <div className="flex gap-4">
         {Array.from({ length: columns }).map((_, i) => (
           <Skeleton key={i} className="h-4 flex-1" />
         ))}
       </div>
-      {/* Rows */}
       {Array.from({ length: rows }).map((_, rowIndex) => (
         <div key={rowIndex} className="flex gap-4">
           {Array.from({ length: columns }).map((_, colIndex) => (
