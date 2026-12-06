@@ -1,4 +1,4 @@
-import { format, formatDistanceToNow, parseISO } from "date-fns";
+import { format, formatDistanceToNow, isValid, parseISO } from "date-fns";
 
 /**
  * Format amount as Ghana Cedis
@@ -36,13 +36,38 @@ export const formatPhoneForApi = (phone) => {
 };
 
 /**
+ * Safely parse ISO strings, human-readable date strings (e.g. from Hubnet),
+ * timestamps, or Date instances without throwing.
+ */
+const parseDateSafe = (date) => {
+  if (!date) return null;
+  if (date instanceof Date) {
+    return isValid(date) ? date : null;
+  }
+  if (typeof date === "number") {
+    const fromNum = new Date(date);
+    return isValid(fromNum) ? fromNum : null;
+  }
+  if (typeof date === "string") {
+    const trimmed = date.trim();
+    if (!trimmed) return null;
+    const iso = parseISO(trimmed);
+    if (isValid(iso)) return iso;
+    const native = new Date(trimmed);
+    if (isValid(native)) return native;
+  }
+  return null;
+};
+
+/**
  * Format date as readable string
  * @param {string|Date} date - Date to format
  * @returns {string} Formatted date (e.g., "Jan 29, 2026")
  */
 export const formatDate = (date) => {
   if (!date) return "";
-  const parsed = typeof date === "string" ? parseISO(date) : date;
+  const parsed = parseDateSafe(date);
+  if (!parsed) return typeof date === "string" ? date : "";
   return format(parsed, "MMM dd, yyyy");
 };
 
@@ -53,7 +78,8 @@ export const formatDate = (date) => {
  */
 export const formatDateTime = (date) => {
   if (!date) return "";
-  const parsed = typeof date === "string" ? parseISO(date) : date;
+  const parsed = parseDateSafe(date);
+  if (!parsed) return typeof date === "string" ? date : "";
   return format(parsed, "MMM dd, yyyy h:mm a");
 };
 
@@ -64,7 +90,8 @@ export const formatDateTime = (date) => {
  */
 export const formatRelative = (date) => {
   if (!date) return "";
-  const parsed = typeof date === "string" ? parseISO(date) : date;
+  const parsed = parseDateSafe(date);
+  if (!parsed) return typeof date === "string" ? date : "";
   return formatDistanceToNow(parsed, { addSuffix: true });
 };
 
