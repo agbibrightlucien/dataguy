@@ -298,7 +298,7 @@ export default function PaymentCallbackPage() {
             <Button
               variant="secondary"
               onClick={() => refetch()}
-              className="flex-1"
+              className="w-full sm:flex-1"
             >
               <RefreshCw className="w-4 h-4" />
               Refresh status
@@ -306,7 +306,7 @@ export default function PaymentCallbackPage() {
             <Button
               variant="primary"
               onClick={() => navigate(-1)}
-              className="flex-1"
+              className="w-full sm:flex-1"
             >
               Back to store
             </Button>
