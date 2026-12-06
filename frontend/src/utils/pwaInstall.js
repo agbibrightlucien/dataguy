@@ -89,82 +89,32 @@ export const getPlatformInfo = () => {
 };
 
 /**
- * Dynamically update <link rel="manifest"> and Apple title metadata so
- * Add to Home Screen / Install opens straight to the intended route
- * (e.g. /buy/:code for customers, /dashboard for agents, /admin for admins).
+ * Update the Home Screen shortcut title metadata while keeping the static
+ * /manifest.webmanifest (which intentionally omits start_url so both iOS Safari
+ * and Android Chrome save the exact current page URL, such as /buy/:code,
+ * /dashboard, or /admin).
  */
 export const updateDynamicManifest = ({
-  startPath = "/",
   name = "DataGuy",
   shortName = "DataGuy",
-  description = "Buy and sell MTN, Telecel, and AT mobile data bundles across Ghana.",
 }) => {
-  if (typeof window === "undefined" || typeof document === "undefined") return;
+  if (typeof document === "undefined") return;
 
-  const origin = window.location.origin;
-  const cleanPath = startPath.startsWith("/") ? startPath : `/${startPath}`;
-  const absoluteStartUrl = `${origin}${cleanPath}`;
-  const absoluteIcon192 = `${origin}/icon-192.png`;
-  const absoluteIcon512 = `${origin}/icon-512.png`;
   const trimmedShortName = String(shortName || name || "DataGuy")
     .trim()
     .slice(0, 16);
 
-  const manifest = {
-    id: absoluteStartUrl,
-    name: String(name || "DataGuy").trim(),
-    short_name: trimmedShortName,
-    description,
-    start_url: absoluteStartUrl,
-    scope: `${origin}/`,
-    display: "standalone",
-    background_color: "#0B0C10",
-    theme_color: "#F0F1FA",
-    icons: [
-      {
-        src: absoluteIcon192,
-        sizes: "192x192",
-        type: "image/png",
-        purpose: "any",
-      },
-      {
-        src: absoluteIcon192,
-        sizes: "192x192",
-        type: "image/png",
-        purpose: "maskable",
-      },
-      {
-        src: absoluteIcon512,
-        sizes: "512x512",
-        type: "image/png",
-        purpose: "any",
-      },
-      {
-        src: absoluteIcon512,
-        sizes: "512x512",
-        type: "image/png",
-        purpose: "maskable",
-      },
-    ],
-  };
-
-  const dataUri = `data:application/manifest+json;charset=utf-8,${encodeURIComponent(
-    JSON.stringify(manifest),
-  )}`;
-
-  let manifestLink = document.querySelector('link[rel="manifest"]');
-  if (!manifestLink) {
-    manifestLink = document.createElement("link");
-    manifestLink.rel = "manifest";
-    document.head.appendChild(manifestLink);
-  }
-  manifestLink.href = dataUri;
-
-  let appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+  let appleTitle = document.querySelector(
+    'meta[name="apple-mobile-web-app-title"]',
+  );
   if (!appleTitle) {
     appleTitle = document.createElement("meta");
     appleTitle.name = "apple-mobile-web-app-title";
     document.head.appendChild(appleTitle);
   }
   appleTitle.content = trimmedShortName;
+
+  if (name) {
+    document.title = String(name).trim();
+  }
 };

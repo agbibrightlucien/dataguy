@@ -490,7 +490,9 @@ export default function DashboardLayout() {
         </header>
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 pb-10 pt-2 max-w-[1320px] w-full">
-          {location.pathname !== "/settings" && (
+          {(adminMode
+            ? location.pathname === "/admin"
+            : location.pathname === "/dashboard") && (
             <AddToHomeScreenPrompt
               storageKey={adminMode ? "admin_portal" : "agent_portal"}
               startPath={adminMode ? "/admin" : "/dashboard"}
