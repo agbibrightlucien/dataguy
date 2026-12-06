@@ -5,8 +5,10 @@ import { queryClient } from "./lib/queryClient";
 import "./index.css";
 import App from "./App.jsx";
 import { registerServiceWorker } from "./utils/pushNotifications";
+import { initPwaInstallListener } from "./utils/pwaInstall";
 
 registerServiceWorker();
+initPwaInstallListener();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
