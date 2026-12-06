@@ -1,41 +1,24 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { RefreshCw, ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  Wallet,
-  TrendingUp,
-  TrendingDown,
-  ArrowUpRight,
-  ArrowDownLeft,
-  RefreshCw,
-  ChevronLeft,
-  ChevronRight,
-  Filter,
-  Clock,
-  CheckCircle,
-} from "lucide-react";
-import { Card, Button, Badge, EmptyState, Reveal } from "../../components/ui";
+  Card,
+  Button,
+  Badge,
+  EmptyState,
+  Reveal,
+  LusionPill,
+} from "../../components/ui";
 import { useNavigate } from "react-router-dom";
 import { walletApi } from "../../api";
 import { formatCurrency, formatDate } from "../../utils/formatters";
 import { useCountUp } from "../../hooks";
 
 const TRANSACTION_TYPES = {
-  commission: {
-    label: "Commission",
-    icon: ArrowDownLeft,
-    color: "text-action-600",
-  },
-  withdrawal: {
-    label: "Withdrawal",
-    icon: ArrowUpRight,
-    color: "text-red-600",
-  },
-  refund: { label: "Refund", icon: ArrowDownLeft, color: "text-brand-600" },
-  adjustment: {
-    label: "Adjustment",
-    icon: TrendingUp,
-    color: "text-slate-600",
-  },
+  commission: { label: "Sale profit" },
+  withdrawal: { label: "Withdrawal" },
+  refund: { label: "Refund" },
+  adjustment: { label: "Adjustment" },
 };
 
 export default function AgentWalletPage() {
@@ -44,13 +27,11 @@ export default function AgentWalletPage() {
   const [typeFilter, setTypeFilter] = useState("");
   const limit = 10;
 
-  // Fetch wallet balance
   const { data: walletData, isLoading: walletLoading } = useQuery({
     queryKey: ["wallet"],
     queryFn: walletApi.getBalance,
   });
 
-  // Fetch transactions
   const {
     data: transactionsData,
     isLoading: transactionsLoading,
@@ -66,7 +47,6 @@ export default function AgentWalletPage() {
       }),
   });
 
-  // Fetch wallet summary
   const { data: summaryData } = useQuery({
     queryKey: ["walletSummary"],
     queryFn: walletApi.getSummary,
@@ -85,247 +65,238 @@ export default function AgentWalletPage() {
     thisMonth: 0,
   };
 
-  const isLoading = walletLoading || transactionsLoading;
-
-  const animatedBalance = useCountUp(wallet.balance, { start: !walletLoading, duration: 1200 });
-  const animatedTotalEarned = useCountUp(summary.totalEarned, { start: true, duration: 1200 });
-  const animatedThisMonth = useCountUp(summary.thisMonth, { start: true, duration: 1200 });
+  const animatedBalance = useCountUp(wallet.balance, {
+    start: !walletLoading,
+    duration: 1000,
+  });
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-7">
+      {/* Header */}
+      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Wallet</h1>
-          <p className="text-slate-600 mt-1">
-            Manage your earnings and transactions
+          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
+            Wallet
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Review your available balance, commission credits, and payout history.
           </p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => refetch()}
-          disabled={isFetching}
-        >
-          <RefreshCw
-            className={`w-4 h-4 mr-2 ${isFetching ? "animate-spin" : ""}`}
-          />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="outline"
+            onClick={() => refetch()}
+            disabled={isFetching}
+          >
+            <RefreshCw
+              className={`w-4 h-4 ${isFetching ? "animate-spin" : ""}`}
+            />
+            Refresh
+          </Button>
+          <LusionPill to="/withdrawals" variant="dark" className="py-2.5 px-5">
+            Request Payout
+          </LusionPill>
+        </div>
       </div>
 
-      {/* Balance Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Available Balance */}
-        <Reveal variant="scale" as={Card} className="p-6 bg-linear-to-br from-brand-600 via-brand-700 to-sky-600 text-white shadow-lg shadow-brand-600/20 relative overflow-hidden hover:-translate-y-1 hover:shadow-xl transition-all duration-300">
-          <Wallet className="absolute right-3 bottom-3 w-24 h-24 text-white/10" />
-          <div className="flex items-center justify-between mb-4 relative">
-            <span className="text-brand-100 text-sm">Available Balance</span>
-            <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center backdrop-blur-sm">
-              <Wallet className="w-4 h-4 text-white" />
-            </div>
-          </div>
-          <p className="font-display text-4xl font-bold relative tabular-nums">
+      {/* Obsidian Available Balance Card + Hairline Metrics */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <Reveal as={Card} className="lg:col-span-6 p-7 sm:p-8 bg-black text-white">
+          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#9BA0AE] mb-3">
+            Available balance
+          </p>
+          <p className="font-display text-4xl sm:text-5xl font-normal text-white tabular-nums leading-none mb-6">
             {walletLoading ? "..." : formatCurrency(animatedBalance)}
           </p>
-          {wallet.pendingBalance > 0 && (
-            <p className="text-sm text-brand-100 mt-2 relative">
-              + {formatCurrency(wallet.pendingBalance)} pending
+
+          <div className="border-t border-[#2B2E3A]">
+            <div className="flex justify-between py-3 border-b border-[#2B2E3A] text-xs">
+              <span className="font-mono uppercase tracking-[0.06em] text-[#9BA0AE]">
+                Pending balance
+              </span>
+              <span className="font-mono text-white tabular-nums">
+                {formatCurrency(wallet.pendingBalance || 0)}
+              </span>
+            </div>
+            <div className="flex justify-between py-3 border-b border-[#2B2E3A] text-xs">
+              <span className="font-mono uppercase tracking-[0.06em] text-[#9BA0AE]">
+                Total earned
+              </span>
+              <span className="font-mono text-white tabular-nums">
+                {formatCurrency(summary.totalEarned || 0)}
+              </span>
+            </div>
+            <div className="flex justify-between py-3 text-xs">
+              <span className="font-mono uppercase tracking-[0.06em] text-[#9BA0AE]">
+                Earned this month
+              </span>
+              <span className="font-mono text-white tabular-nums">
+                {formatCurrency(summary.thisMonth || 0)}
+              </span>
+            </div>
+          </div>
+        </Reveal>
+
+        <Reveal as={Card} delay={80} className="lg:col-span-6 p-7 sm:p-8 flex flex-col justify-between gap-6">
+          <div className="space-y-2">
+            <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
+              Automatic payouts
             </p>
-          )}
-        </Reveal>
-
-        {/* Total Earned */}
-        <Reveal variant="scale" delay={80} as={Card} className="p-6 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-slate-600 text-sm">Total Earned</span>
-            <div className="w-9 h-9 rounded-xl bg-action-50 flex items-center justify-center">
-              <TrendingUp className="w-5 h-5 text-action-600" />
-            </div>
+            <h2 className="font-display text-2xl font-normal text-black">
+              Withdraw profits anytime.
+            </h2>
+            <p className="text-sm text-[#686E7E] leading-relaxed">
+              Your profit margin is credited automatically when a customer completes an order on your store link. Request a Mobile Money withdrawal whenever you are ready.
+            </p>
           </div>
-          <p className="font-display text-3xl font-bold text-slate-900 tabular-nums">
-            {formatCurrency(animatedTotalEarned)}
-          </p>
-          <p className="text-sm text-action-600 mt-2">All time earnings</p>
-        </Reveal>
-
-        {/* This Month */}
-        <Reveal variant="scale" delay={160} as={Card} className="p-6 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-slate-600 text-sm">This Month</span>
-            <div className="w-9 h-9 rounded-xl bg-brand-50 flex items-center justify-center">
-              <TrendingUp className="w-5 h-5 text-brand-600" />
-            </div>
+          <div className="flex flex-wrap gap-3">
+            <Button onClick={() => navigate("/withdrawals")}>
+              Go to withdrawals
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => navigate("/pricing")}
+            >
+              Adjust bundle prices
+            </Button>
           </div>
-          <p className="font-display text-3xl font-bold text-slate-900 tabular-nums">
-            {formatCurrency(animatedThisMonth)}
-          </p>
-          <p className="text-sm text-slate-500 mt-2">Earned this month</p>
         </Reveal>
       </div>
 
-      {/* Transactions */}
-      <Reveal as={Card}>
-        <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold text-slate-900">
-            Transaction History
+      {/* Wallet Ledger Table */}
+      <Reveal as={Card} delay={120} className="p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <h2 className="font-display text-xl font-normal text-black">
+            Recent wallet activity
           </h2>
-          <div className="flex items-center gap-3">
-            <Filter className="w-4 h-4 text-slate-400" />
-            <select
-              value={typeFilter}
-              onChange={(e) => {
-                setTypeFilter(e.target.value);
-                setPage(1);
-              }}
-              className="h-9 px-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-            >
-              <option value="">All Types</option>
-              {Object.entries(TRANSACTION_TYPES).map(([key, value]) => (
-                <option key={key} value={key}>
-                  {value.label}
-                </option>
-              ))}
-            </select>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { label: "All", value: "" },
+              ...Object.entries(TRANSACTION_TYPES).map(([k, v]) => ({
+                label: v.label,
+                value: k,
+              })),
+            ].map((item) => (
+              <button
+                key={item.value || "all"}
+                type="button"
+                onClick={() => {
+                  setTypeFilter(item.value);
+                  setPage(1);
+                }}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  typeFilter === item.value
+                    ? "bg-black text-white"
+                    : "bg-[#F0F1FA] text-[#181A20] hover:bg-[#E4E6EF]"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="divide-y divide-slate-100">
-          {isLoading ? (
-             <div className="space-y-0 divide-y divide-slate-100">
-                {[...Array(5)].map((_, i) => (
-                  <div key={i} className="p-4 flex flex-row items-center justify-between w-full h-[72px]">
-                    <div className="flex gap-4 items-center">
-                       <div className="w-10 h-10 rounded-full bg-slate-200 animate-pulse"></div>
-                       <div className="flex flex-col gap-2">
-                          <div className="w-24 h-4 bg-slate-200 animate-pulse rounded"></div>
-                          <div className="w-32 h-3 bg-slate-200 animate-pulse rounded"></div>
-                       </div>
-                    </div>
-                    <div className="flex flex-col items-end gap-2">
-                       <div className="w-16 h-5 bg-slate-200 animate-pulse rounded"></div>
-                       <div className="w-12 h-3 bg-slate-200 animate-pulse rounded"></div>
-                    </div>
-                  </div>
-                ))}
-             </div>
-          ) : transactions.length === 0 ? (
-            <div className="p-8">
-              <EmptyState
-                 icon={Wallet}
-                 title="No transactions yet"
-                 description="You haven't made any earnings or withdrawals yet."
-                 action={{
-                   label: "View Bundles",
-                   onClick: () => navigate("/bundles"),
-                 }}
-              />
+        {walletLoading || transactionsLoading ? (
+          <div className="py-10 text-center text-sm text-[#686E7E]">
+            Loading wallet activity...
+          </div>
+        ) : transactions.length === 0 ? (
+          <EmptyState
+            icon="empty"
+            title="No wallet activity yet"
+            description="Commissions and withdrawals will show up here once you make sales."
+            action={() => navigate("/pricing")}
+            actionLabel="Check pricing"
+          />
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="lusion-table">
+                <thead>
+                  <tr>
+                    <th className="text-left">Reference</th>
+                    <th className="text-left">Type</th>
+                    <th className="text-left">Description</th>
+                    <th className="text-center">Status</th>
+                    <th className="text-right">Amount</th>
+                    <th className="text-right">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {transactions.map((tx) => {
+                    const typeInfo =
+                      TRANSACTION_TYPES[tx.type] ||
+                      TRANSACTION_TYPES.adjustment;
+                    const isCredit =
+                      tx.type === "commission" || tx.type === "refund";
+                    return (
+                      <tr key={tx.id}>
+                        <td className="font-mono text-xs font-medium text-black">
+                          {tx.id?.slice(0, 8)}
+                        </td>
+                        <td className="font-medium text-black">
+                          {typeInfo.label}
+                        </td>
+                        <td className="text-[#686E7E]">
+                          {tx.description || typeInfo.label}
+                        </td>
+                        <td className="text-center">
+                          <Badge
+                            variant={
+                              tx.status === "completed" ? "success" : "warning"
+                            }
+                            size="sm"
+                          >
+                            {tx.status}
+                          </Badge>
+                        </td>
+                        <td
+                          className={`text-right font-mono text-xs font-medium tabular-nums whitespace-nowrap ${
+                            isCredit ? "text-[#15803D]" : "text-black"
+                          }`}
+                        >
+                          {isCredit ? "+ " : "- "}
+                          {formatCurrency(Math.abs(tx.amount))}
+                        </td>
+                        <td className="text-right font-mono text-xs text-[#686E7E] whitespace-nowrap">
+                          {formatDate(tx.createdAt)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          ) : (
-            transactions.map((transaction) => {
-              const typeInfo =
-                TRANSACTION_TYPES[transaction.type] ||
-                TRANSACTION_TYPES.adjustment;
-              const Icon = typeInfo.icon;
-              const isCredit =
-                transaction.type === "commission" ||
-                transaction.type === "refund";
 
-              return (
-                <div
-                  key={transaction.id}
-                  className="p-4 flex items-center justify-between hover:bg-brand-50/50 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-10 h-10 rounded-full flex items-center justify-center ${
-                        isCredit ? "bg-action-100" : "bg-red-100"
-                      }`}
-                    >
-                      <Icon
-                        className={`w-5 h-5 ${
-                          isCredit ? "text-action-600" : "text-red-600"
-                        }`}
-                      />
-                    </div>
-                    <div>
-                      <p className="font-medium text-slate-900">
-                        {typeInfo.label}
-                      </p>
-                      <p className="text-sm text-slate-500">
-                        {transaction.description ||
-                          formatDate(transaction.createdAt)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p
-                      className={`font-display font-semibold ${
-                        isCredit ? "text-action-600" : "text-red-600"
-                      }`}
-                    >
-                      {isCredit ? "+" : "-"}
-                      {formatCurrency(Math.abs(transaction.amount))}
-                    </p>
-                    <div className="flex items-center gap-1 text-xs text-slate-500 justify-end">
-                      {transaction.status === "completed" ? (
-                        <CheckCircle className="w-3 h-3 text-action-500" />
-                      ) : (
-                        <Clock className="w-3 h-3 text-amber-500" />
-                      )}
-                      <span>{transaction.status}</span>
-                    </div>
-                  </div>
+            {pagination.pages > 1 && (
+              <div className="flex items-center justify-between pt-5 mt-2">
+                <p className="font-mono text-xs text-[#686E7E]">
+                  Page {page} of {pagination.pages}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      setPage((p) => Math.min(pagination.pages, p + 1))
+                    }
+                    disabled={page === pagination.pages}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
                 </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* Pagination */}
-        {pagination.pages > 1 && (
-          <div className="flex items-center justify-between p-4 border-t border-slate-100">
-            <p className="text-sm text-slate-600">
-              Page {page} of {pagination.pages}
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setPage((p) => Math.min(pagination.pages, p + 1))
-                }
-                disabled={page === pagination.pages}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
+              </div>
+            )}
+          </>
         )}
-      </Reveal>
-
-      {/* Info */}
-      <Reveal as={Card} delay={100} className="p-4 bg-action-50 border-action-200">
-        <div className="flex items-start gap-3">
-          <div className="w-8 h-8 bg-action-100 rounded-xl flex items-center justify-center shrink-0">
-            <Wallet className="w-4 h-4 text-action-600" />
-          </div>
-          <div>
-            <h4 className="font-medium text-action-900">Earnings</h4>
-            <p className="text-sm text-action-700 mt-1">
-              Your commission is automatically credited to your wallet when a
-              customer completes a purchase through your payment link. You can
-              withdraw your earnings at any time.
-            </p>
-          </div>
-        </div>
       </Reveal>
     </div>
   );
