@@ -1,22 +1,13 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import {
-  Wifi,
-  ArrowRight,
-  Shield,
-  Zap,
-  Wallet,
-  Users,
-  CheckCircle2,
-  TrendingUp,
-  Smartphone,
-  BadgeCheck,
-  Facebook,
-  Twitter,
-  Instagram,
-} from "lucide-react";
+import { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Reveal } from "../../components/ui";
+import {
+  Reveal,
+  LusionPill,
+  LusionScrollBar,
+  LusionPreloader,
+  useSpringTilt,
+} from "../../components/ui";
 import { useCountUp } from "../../hooks";
 import { ordersApi } from "../../api";
 
@@ -28,17 +19,97 @@ function formatCount(value, decimals) {
   return Math.round(value).toLocaleString();
 }
 
-function StatCounter({ target, fallback, isLoading, suffix = "", decimals = 0, className }) {
+function StatCounter({ target, fallback, isLoading, suffix = "", decimals = 0 }) {
   const numeric = Number.isFinite(target) ? target : fallback;
   const animated = useCountUp(numeric, { start: !isLoading });
   return (
-    <div className={className}>
-      {isLoading ? "…" : `${formatCount(animated, decimals)}${suffix}`}
-    </div>
+    <span className="tabular-nums">
+      {isLoading ? "..." : `${formatCount(animated, decimals)}${suffix}`}
+    </span>
   );
 }
 
+function CrossMark({ className = "w-3.5 h-3.5 text-black" }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 14 14"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path d="M7 1V13M1 7H13" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function ThinArrow({ className = "w-6 h-6" }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M4 12H20M20 12L13.5 5.5M20 12L13.5 18.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+const NETWORK_CARDS = [
+  {
+    tag: "MTN GHANA, VERIFICATION CHECK",
+    title: "MTN Data Bundles",
+    image: "/assets/photo-hero-mobile.jpg",
+    imagePos: "object-top",
+    logo: "/assets/logo-mtn.png",
+    logoBg: "#FFCC00",
+    to: "/register",
+  },
+  {
+    tag: "TELECEL GHANA, DIRECT TOP-UP",
+    title: "Telecel Data Bundles",
+    image: "/assets/photo-customer-lifestyle.jpg",
+    imagePos: "object-center",
+    logo: "/assets/logo-telecel.png",
+    logoBg: "#FFFFFF",
+    to: "/register",
+  },
+  {
+    tag: "AT GHANA, BIG TIME AND ISHARE",
+    title: "AT Data Bundles",
+    image: "/assets/photo-agent-studio.jpg",
+    imagePos: "object-top",
+    logo: "/assets/logo-at.png",
+    logoBg: "#FFFFFF",
+    to: "/register",
+  },
+  {
+    tag: "RESELLERS, CUSTOM MARKUPS AND SUB-AGENTS",
+    title: "Agent Storefront Portal",
+    image: "/assets/hero-lusion-3d.jpg",
+    imagePos: "object-center",
+    logo: null,
+    logoBg: "#FFFFFF",
+    to: "/login",
+  },
+];
+
 export default function LandingPage() {
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [darkHeader, setDarkHeader] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [trackInput, setTrackInput] = useState("");
+  const heroTiltRef = useSpringTilt(7);
+
   const { data: statsData, isLoading } = useQuery({
     queryKey: ["publicStats"],
     queryFn: () => ordersApi.getPublicStats(),
@@ -47,423 +118,425 @@ export default function LandingPage() {
 
   const stats = statsData?.data || {};
 
-  const [scrolled, setScrolled] = useState(false);
+  // Dynamic Lusion scroll theme detection (flips fixed header ink over obsidian band)
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    onScroll();
+    const onScroll = () => {
+      setScrolled(window.scrollY > 36);
+      const darkBand = document.getElementById("obsidian-showcase");
+      if (darkBand) {
+        const rect = darkBand.getBoundingClientRect();
+        setDarkHeader(rect.top <= 72 && rect.bottom >= 72);
+      }
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  const handleQuickTrack = (e) => {
+    e.preventDefault();
+    const trimmed = trackInput.trim();
+    if (!trimmed) {
+      navigate("/track");
+      return;
+    }
+    navigate(`/track?q=${encodeURIComponent(trimmed)}`);
+  };
+
   return (
-    <div className="min-h-screen bg-white relative overflow-hidden">
-      {/* Navigation */}
-      <nav
-        className={`z-30 glass-panel sticky top-0 transition-shadow duration-300 ${
-          scrolled ? "border-b border-white/40 shadow-sm shadow-brand-900/5" : "border-b border-transparent"
+    <div className="min-h-screen bg-[#F0F1FA] text-black relative">
+      <LusionPreloader />
+      <LusionScrollBar />
+
+      {/* Backdrop sits below z-50 header so Close button and Menu card remain directly clickable */}
+      {menuOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/15"
+          onClick={() => setMenuOpen(false)}
+        />
+      )}
+
+      {/* Fixed Lusion Header */}
+      <header
+        className={`fixed top-0 left-0 right-0 z-50 transition-colors duration-300 ${
+          scrolled
+            ? darkHeader && !menuOpen
+              ? "bg-black/85 backdrop-blur-md"
+              : "bg-[#F0F1FA]/88 backdrop-blur-md"
+            : "bg-transparent pointer-events-none"
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20">
-            <Link to="/" className="flex items-center gap-2 group">
-              <div className="w-10 h-10 bg-linear-to-br from-brand-600 to-sky-500 rounded-xl flex items-center justify-center shadow-lg shadow-brand-300/50 transform group-hover:scale-105 transition-all">
-                <Wifi className="w-6 h-6 text-white" />
-              </div>
-              <span className="text-2xl font-display font-extrabold bg-clip-text text-transparent bg-linear-to-r from-brand-700 to-sky-600 tracking-tight">DataGuy</span>
-            </Link>
+        <div className="max-w-[1440px] mx-auto px-5 sm:px-10 lg:px-[72px] py-4 sm:py-6 flex items-center justify-between">
+          <Link
+            to="/"
+            className={`pointer-events-auto font-display text-lg sm:text-xl font-medium tracking-[0.09em] transition-colors duration-300 ${
+              darkHeader && !menuOpen ? "text-white" : "text-black"
+            }`}
+          >
+            DATAGUY
+          </Link>
 
-            <div className="hidden md:flex items-center gap-8">
-              <a href="#features" className="text-sm font-semibold text-slate-600 hover:text-brand-700 transition-colors">
-                Features
-              </a>
-              <a href="#how-it-works" className="text-sm font-semibold text-slate-600 hover:text-brand-700 transition-colors">
-                How it Works
-              </a>
-              <Link to="/track" className="text-sm font-semibold text-slate-600 hover:text-brand-700 transition-colors">
-                Track Order
-              </Link>
+          <div className="pointer-events-auto flex items-center gap-3 relative">
+            <div className="hidden sm:block">
+              <LusionPill to="/register" variant="charcoal">
+                Start Selling
+              </LusionPill>
             </div>
 
-            <div className="flex items-center gap-3">
-              <Link to="/login">
-                <Button variant="ghost" className="font-semibold hover:bg-brand-50 hover:text-brand-700">Sign in</Button>
-              </Link>
-              <Link to="/register">
-                <Button variant="primary" className="font-semibold shadow-md shadow-brand-300/40 hover:shadow-lg transition-shadow">Get Started</Button>
-              </Link>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      {/* Hero — split layout: copy left, product mockup right */}
-      <section className="relative pt-16 pb-20 sm:pt-20 sm:pb-28 overflow-hidden">
-        <div className="absolute top-0 -left-24 w-96 h-96 bg-brand-300 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob pointer-events-none"></div>
-        <div className="absolute top-40 -right-24 w-96 h-96 bg-action-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-blob animation-delay-2000 pointer-events-none"></div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="grid lg:grid-cols-12 gap-16 items-center">
-            {/* Copy column */}
-            <div className="lg:col-span-6">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-brand-200 bg-brand-50 text-brand-700 text-sm font-medium mb-6 animate-fade-in-up">
-                <span className="flex h-2 w-2 rounded-full bg-action-500 animate-pulse-ring"></span>
-                The #1 Data Reselling Platform in Ghana
-              </div>
-
-              <h1 className="animate-fade-in-up animation-delay-150 text-5xl sm:text-6xl font-display font-extrabold text-slate-900 leading-[1.08] tracking-tight text-balance">
-                Sell data bundles.
-                <br />
-                <span className="bg-clip-text text-transparent bg-linear-to-r from-brand-600 via-brand-500 to-sky-500">
-                  Earn more daily.
-                </span>
-              </h1>
-              <p className="animate-fade-in-up animation-delay-150 mt-6 text-lg text-slate-600 max-w-lg leading-relaxed">
-                Become a DataGuy agent and start selling MTN, Telecel &amp; AirtelTigo data
-                bundles. Set your own prices, earn commissions on every sale, and grow a
-                business you control.
-              </p>
-
-              <div className="animate-fade-in-up animation-delay-300 mt-8 flex flex-col sm:flex-row items-start gap-4">
-                <Link to="/register" className="w-full sm:w-auto">
-                  <Button variant="success" size="lg" className="shimmer-sweep w-full sm:w-auto px-8 h-12 shadow-lg shadow-action-500/30 hover:-translate-y-0.5 transition-all">
-                    Start Selling Now
-                    <ArrowRight className="ml-2 h-5 w-5" />
-                  </Button>
-                </Link>
-                <Link to="/track" className="w-full sm:w-auto">
-                  <Button variant="outline" size="lg" className="w-full sm:w-auto px-8 h-12 border-slate-200 hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700 transition-all">
-                    Track an Order
-                  </Button>
-                </Link>
-              </div>
-
-              {/* Inline stat row, not boxed */}
-              <div className="mt-12 flex items-center gap-8 flex-wrap animate-fade-in-up animation-delay-300">
-                <div>
-                  <StatCounter
-                    target={stats.activeAgents}
-                    fallback={5000}
-                    isLoading={isLoading}
-                    className="text-3xl font-display font-extrabold text-slate-900 tabular-nums"
-                  />
-                  <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-1">Active Agents</div>
-                </div>
-                <div className="w-px h-10 bg-slate-200"></div>
-                <div>
-                  <StatCounter
-                    target={stats.ordersDelivered}
-                    fallback={100000}
-                    isLoading={isLoading}
-                    className="text-3xl font-display font-extrabold text-slate-900 tabular-nums"
-                  />
-                  <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-1">Orders Delivered</div>
-                </div>
-                <div className="w-px h-10 bg-slate-200"></div>
-                <div>
-                  <StatCounter
-                    target={stats.successRate}
-                    fallback={99.9}
-                    isLoading={isLoading}
-                    suffix="%"
-                    decimals={1}
-                    className="text-3xl font-display font-extrabold text-action-600 tabular-nums"
-                  />
-                  <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-1">Success Rate</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Visual column — mock product card, not a boxed stat grid */}
-            <div className="lg:col-span-6 relative">
-              <div className="relative mx-auto max-w-md animate-float-slow">
-                {/* Main app-preview card */}
-                <div className="relative rounded-[2rem] bg-white shadow-2xl shadow-brand-300/40 border border-slate-100 p-6 rotate-2">
-                  <div className="flex items-center justify-between mb-5">
-                    <div className="flex items-center gap-2">
-                      <div className="w-9 h-9 rounded-full bg-linear-to-br from-brand-600 to-sky-500 flex items-center justify-center">
-                        <Smartphone className="w-4.5 h-4.5 text-white" />
-                      </div>
-                      <div>
-                        <div className="text-sm font-display font-bold text-slate-900">Buy Data Bundle</div>
-                        <div className="text-xs text-slate-400">dataguy.shop/buy</div>
-                      </div>
-                    </div>
-                    <BadgeCheck className="w-5 h-5 text-action-500" />
-                  </div>
-
-                  <div className="flex items-center gap-2 mb-4">
-                    <span className="px-2.5 py-1 rounded-lg bg-yellow-400 text-[11px] font-bold text-slate-900">MTN</span>
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-[11px] font-bold text-slate-400">Telecel</span>
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-[11px] font-bold text-slate-400">AirtelTigo</span>
-                  </div>
-
-                  <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-4 mb-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900">10GB · 30 Days</div>
-                        <div className="text-xs text-slate-500">Non-expiry data plan</div>
-                      </div>
-                      <div className="text-xl font-display font-extrabold text-brand-700">₵45.00</div>
-                    </div>
-                  </div>
-
-                  <div className="w-full h-11 rounded-xl bg-linear-to-r from-action-600 to-emerald-500 flex items-center justify-center text-white text-sm font-bold shadow-md shadow-action-500/30">
-                    Pay with Mobile Money
-                  </div>
-                </div>
-
-                {/* Floating success toast */}
-                <div className="absolute -bottom-8 -left-2 sm:-bottom-6 sm:-left-8 max-w-[65%] sm:max-w-none bg-white rounded-xl sm:rounded-2xl shadow-xl shadow-slate-300/40 border border-slate-100 p-2.5 sm:p-4 flex items-center gap-2 sm:gap-3 -rotate-3 animate-float">
-                  <div className="w-7 h-7 sm:w-10 sm:h-10 rounded-full bg-action-100 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-action-600" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-bold text-slate-900 truncate">Delivered instantly</div>
-                    <div className="text-[10px] sm:text-xs text-slate-500 truncate">to 024 XXX XXXX</div>
-                  </div>
-                </div>
-
-                {/* Floating earnings chip */}
-                <div className="absolute -top-3 -right-2 sm:-top-6 sm:-right-4 max-w-[60%] sm:max-w-none bg-linear-to-br from-brand-600 to-sky-500 rounded-xl sm:rounded-2xl shadow-xl shadow-brand-400/40 p-2 sm:p-4 text-white animate-float animation-delay-2000">
-                  <div className="flex items-center gap-1 sm:gap-1.5 text-[9px] sm:text-xs font-semibold text-brand-100">
-                    <TrendingUp className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 shrink-0" />
-                    <span className="truncate">Commission earned</span>
-                  </div>
-                  <div className="text-sm sm:text-xl font-display font-extrabold mt-0.5 sm:mt-1">+₵6.50</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Trusted networks strip */}
-          <div className="mt-24 flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-12">
-            <span className="text-xs font-semibold uppercase tracking-widest text-slate-400">Sell bundles for</span>
-            <div className="flex items-center gap-8">
-              <span className="flex items-center gap-2 text-slate-700 font-display font-bold">
-                <span className="w-3 h-3 rounded-full bg-yellow-400"></span>MTN
+            <button
+              type="button"
+              onClick={() => setMenuOpen((o) => !o)}
+              className="inline-flex items-center gap-2.5 px-5 py-3 rounded-full bg-[#E4E6EF] hover:bg-white text-black text-xs font-medium uppercase tracking-[0.06em] whitespace-nowrap transition-colors duration-300 cursor-pointer"
+              aria-expanded={menuOpen}
+              aria-label="Toggle navigation menu"
+            >
+              <span>{menuOpen ? "Close" : "Menu"}</span>
+              <span
+                className={`inline-flex items-center gap-1 transition-transform duration-300 ease-[cubic-bezier(0.4,0,0.1,1)] ${
+                  menuOpen ? "rotate-90" : "rotate-0"
+                }`}
+              >
+                <span className="w-1 h-1 rounded-full bg-black" />
+                <span className="w-1 h-1 rounded-full bg-black" />
               </span>
-              <span className="flex items-center gap-2 text-slate-700 font-display font-bold">
-                <span className="w-3 h-3 rounded-full bg-red-500"></span>Telecel
-              </span>
-              <span className="flex items-center gap-2 text-slate-700 font-display font-bold">
-                <span className="w-3 h-3 rounded-full bg-indigo-600"></span>AirtelTigo
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
+            </button>
 
-      {/* Features — asymmetric bento grid */}
-      <section id="features" className="py-24 relative bg-slate-50 border-y border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <Reveal className="max-w-2xl mb-16">
-            <h2 className="text-3xl md:text-4xl font-display font-extrabold text-slate-900">
-              Why choose DataGuy?
-            </h2>
-            <p className="mt-4 text-lg text-slate-600">
-              Everything you need to run your data reselling business efficiently, with
-              premium tools at your fingertips.
-            </p>
-          </Reveal>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 lg:grid-rows-2 gap-6">
-            {/* Large featured card */}
-            <Reveal variant="scale" className="lg:col-span-2 lg:row-span-2 rounded-3xl bg-linear-to-br from-brand-900 via-brand-700 to-sky-800 p-8 flex flex-col justify-between text-white relative overflow-hidden">
-              <div className="absolute -bottom-16 -right-16 w-64 h-64 bg-white/10 rounded-full blur-2xl"></div>
-              <div className="relative z-10">
-                <div className="w-14 h-14 bg-white/15 backdrop-blur-sm rounded-2xl flex items-center justify-center mb-6 border border-white/20">
-                  <Wallet className="h-7 w-7 text-white" />
-                </div>
-                <h3 className="text-2xl font-display font-bold mb-3">Earn commissions on every sale</h3>
-                <p className="text-brand-100 leading-relaxed max-w-sm">
-                  Set your own resale prices above the wholesale rate and keep the
-                  difference. Withdraw straight to your Mobile Money, anytime.
-                </p>
-              </div>
-              <div className="relative z-10 mt-8 flex items-center gap-2 text-sm font-semibold text-white">
-                No caps. No waiting periods. <ArrowRight className="w-4 h-4" />
-              </div>
-            </Reveal>
-
-            <Reveal delay={100} className="rounded-3xl bg-white border border-slate-200 p-7 hover:-translate-y-1 hover:shadow-lg hover:shadow-brand-100 transition-all duration-300">
-              <div className="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center mb-5">
-                <Zap className="h-6 w-6 text-amber-600" />
-              </div>
-              <h3 className="text-lg font-display font-bold text-slate-900 mb-2">Instant Delivery</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Bundles land on the recipient's line seconds after payment confirms.
-              </p>
-            </Reveal>
-
-            <Reveal delay={200} className="rounded-3xl bg-white border border-slate-200 p-7 hover:-translate-y-1 hover:shadow-lg hover:shadow-brand-100 transition-all duration-300">
-              <div className="w-12 h-12 bg-sky-100 rounded-xl flex items-center justify-center mb-5">
-                <Shield className="h-6 w-6 text-sky-600" />
-              </div>
-              <h3 className="text-lg font-display font-bold text-slate-900 mb-2">Secure Payments</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Every transaction runs through Paystack — safe, reliable, automated.
-              </p>
-            </Reveal>
-
-            <Reveal delay={300} className="lg:col-span-2 rounded-3xl bg-white border border-slate-200 p-7 flex items-center gap-6 hover:-translate-y-1 hover:shadow-lg hover:shadow-brand-100 transition-all duration-300">
-              <div className="w-12 h-12 bg-brand-100 rounded-xl flex items-center justify-center shrink-0">
-                <Users className="h-6 w-6 text-brand-600" />
-              </div>
-              <div>
-                <h3 className="text-lg font-display font-bold text-slate-900 mb-1">Build your own team</h3>
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  Recruit sub-agents under you and earn passive income from every sale they make. Scale infinitely.
-                </p>
-              </div>
-            </Reveal>
-          </div>
-        </div>
-      </section>
-
-      {/* How it Works — connected stepper */}
-      <section id="how-it-works" className="py-24 relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <Reveal className="text-center mb-20">
-            <h2 className="text-3xl md:text-4xl font-display font-extrabold text-slate-900">How it works</h2>
-            <p className="mt-4 text-lg text-slate-600">Get started and make your first sale in under 5 minutes</p>
-          </Reveal>
-
-          <div className="relative max-w-5xl mx-auto">
-            {/* Connecting line */}
-            <div className="hidden md:block absolute top-8 left-[16.6%] right-[16.6%] h-0.5 bg-linear-to-r from-brand-300 via-sky-300 to-action-300"></div>
-
-            <div className="grid md:grid-cols-3 gap-12 md:gap-8">
-              {[
-                {
-                  n: "1",
-                  title: "Create Account",
-                  desc: "Sign up as an agent or sub-agent instantly. No upfront fees required.",
-                  grad: "from-brand-600 to-brand-500",
-                },
-                {
-                  n: "2",
-                  title: "Share Your Link",
-                  desc: "Get your unique payment link and share with customers on WhatsApp or social media.",
-                  grad: "from-brand-500 to-sky-500",
-                },
-                {
-                  n: "3",
-                  title: "Earn & Withdraw",
-                  desc: "Earn commission instantly on every fully automated sale. Withdraw anytime.",
-                  grad: "from-action-500 to-emerald-600",
-                },
-              ].map((step, i) => (
-                <Reveal key={step.n} delay={i * 150} className="relative text-center">
-                  <div
-                    className={`relative z-10 w-16 h-16 mx-auto rounded-2xl bg-linear-to-br ${step.grad} shadow-lg shadow-brand-200 flex items-center justify-center text-2xl font-display font-extrabold text-white transition-transform duration-300 hover:scale-110 hover:rotate-3`}
+            {/* Authentic Lusion Staggered Floating Menu Stack */}
+            <div
+              className={`absolute right-0 top-[calc(100%+12px)] w-[290px] z-50 flex flex-col gap-2.5 ${
+                menuOpen
+                  ? "lusion-menu-open pointer-events-auto"
+                  : "pointer-events-none"
+              }`}
+            >
+              <div
+                className="lusion-menu-card bg-white rounded-[12px] p-5 lusion-shadow flex flex-col gap-3"
+                style={{ transitionDelay: menuOpen ? "0ms" : "90ms" }}
+              >
+                {[
+                  { label: "Home", to: "/", active: true },
+                  { label: "Track Order", to: "/track" },
+                  { label: "Agent Login", to: "/login" },
+                  { label: "Become an Agent", to: "/register" },
+                  { label: "Support", to: "/support" },
+                ].map((item) => (
+                  <Link
+                    key={item.label}
+                    to={item.to}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center justify-between py-1 text-sm uppercase tracking-[0.05em] text-black hover:text-[#1A2FFB] transition-colors"
                   >
-                    {step.n}
-                  </div>
-                  <h3 className="mt-6 text-xl font-display font-bold text-slate-900 mb-2">{step.title}</h3>
-                  <p className="text-slate-600 leading-relaxed px-2">{step.desc}</p>
-                </Reveal>
-              ))}
+                    <span className={item.active ? "font-medium" : "font-normal"}>
+                      {item.label}
+                    </span>
+                    {item.active && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-black" />
+                    )}
+                  </Link>
+                ))}
+              </div>
+
+              <Link
+                to="/login"
+                onClick={() => setMenuOpen(false)}
+                className="lusion-menu-card bg-black text-white rounded-[12px] px-5 py-4 flex items-center justify-between hover:bg-[#1A2FFB] transition-colors"
+                style={{ transitionDelay: menuOpen ? "70ms" : "40ms" }}
+              >
+                <span className="text-xs font-medium uppercase tracking-[0.06em]">
+                  Agent Portal
+                </span>
+                <ThinArrow className="w-4 h-4" />
+              </Link>
             </div>
           </div>
         </div>
+      </header>
+
+      {/* SECTION 1: HERO (Offset Regular Headline + 3D Studio Viewport + 4 Crosshairs) */}
+      <section className="pt-28 sm:pt-32 pb-12 max-w-[1440px] mx-auto px-5 sm:px-10 lg:px-[72px]">
+        <div className="lg:pl-[18%] mb-8 sm:mb-10 animate-fade-in-up">
+          <h1 className="font-display text-3xl sm:text-5xl lg:text-[48px] font-normal text-black leading-[1.08] max-w-[740px]">
+            Buy and sell mobile data across Ghana without delays.
+          </h1>
+        </div>
+
+        {/* Sculptural 3D Hero Stage with Second-Order Mouse Spring */}
+        <div className="relative rounded-[20px] overflow-hidden bg-[#101219] aspect-[16/10] sm:aspect-[16/9] lg:h-[560px] lg:aspect-auto w-full animate-fade-in-up animation-delay-150">
+          <div
+            ref={heroTiltRef}
+            className="w-full h-full will-change-transform scale-[1.03]"
+          >
+            <img
+              src="/assets/hero-lusion-3d.jpg"
+              alt="Minimalist 3D geometric mobile data sculpture"
+              className="w-full h-full object-cover"
+            />
+          </div>
+
+          <div className="absolute left-5 bottom-5 sm:left-7 sm:bottom-7 inline-flex items-center gap-2.5 px-4 py-2 rounded-full bg-white/10 backdrop-blur-md text-white">
+            <span className="w-1.5 h-1.5 rounded-full bg-white" />
+            <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.08em]">
+              MTN, Telecel, and AT live delivery
+            </span>
+          </div>
+        </div>
+
+        {/* Lusion 4-Crosshair Anchor Bar */}
+        <div className="mt-7 flex items-center justify-between py-2">
+          <CrossMark />
+          <CrossMark className="hidden sm:block w-3.5 h-3.5 text-black" />
+          <span className="font-display text-[11px] font-medium uppercase tracking-[0.12em] text-black">
+            Scroll to explore
+          </span>
+          <CrossMark className="hidden sm:block w-3.5 h-3.5 text-black" />
+          <CrossMark />
+        </div>
       </section>
 
-      {/* CTA — split layout with checklist, not a centered box */}
-      <section className="py-24 relative overflow-hidden">
-        <div className="absolute inset-0 bg-linear-to-br from-brand-900 via-brand-700 to-sky-800"></div>
-        <div className="absolute -top-24 -right-24 w-96 h-96 bg-sky-500 rounded-full mix-blend-screen filter blur-3xl opacity-30 animate-blob pointer-events-none"></div>
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-action-400 rounded-full mix-blend-screen filter blur-3xl opacity-20 animate-blob animation-delay-2000 pointer-events-none"></div>
+      {/* SECTION 2: STATEMENT (Lusion Asymmetric Editorial Pacing + B-Egg Hairlines) */}
+      <section className="py-16 sm:py-24 max-w-[1440px] mx-auto px-5 sm:px-10 lg:px-[72px]">
+        <Reveal>
+          <h2 className="font-display text-4xl sm:text-6xl lg:text-[74px] font-normal text-black leading-[1.02] max-w-[820px] mb-12 sm:mb-16">
+            Simple prices,
+            <br />
+            fast delivery.
+          </h2>
+        </Reveal>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
-            <Reveal>
-              <h2 className="text-4xl md:text-5xl font-display font-extrabold text-white mb-6">
-                Ready to start earning?
-              </h2>
-              <p className="text-brand-100 text-lg mb-8 max-w-lg">
-                Join the platform empowering thousands of agents to build reliable
-                income streams selling data bundles across Ghana.
-              </p>
-              <Link to="/register">
-                <Button variant="success" size="lg" className="shimmer-sweep h-14 px-10 text-lg font-bold shadow-xl shadow-action-900/30 hover:-translate-y-1 transition-all">
-                  Create Free Account
-                  <ArrowRight className="ml-2 h-6 w-6" />
-                </Button>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">
+          {/* Left quiet hairline spec table */}
+          <Reveal className="lg:col-span-5">
+            <div className="border-t border-[#E4E6EF]">
+              {[
+                ["Networks", "MTN, Telecel, and AT"],
+                ["Payment", "Mobile Money and Card"],
+                ["Delivery", "Direct to recipient line"],
+                ["Verification", "Live MTN number check"],
+              ].map(([k, v]) => (
+                <div
+                  key={k}
+                  className="flex items-center justify-between py-3.5 border-b border-[#E4E6EF] gap-4"
+                >
+                  <span className="font-mono text-[11px] font-medium uppercase tracking-[0.07em] text-[#686E7E]">
+                    {k}
+                  </span>
+                  <span className="text-sm text-black text-right">{v}</span>
+                </div>
+              ))}
+            </div>
+          </Reveal>
+
+          {/* Right editorial copy + white dot-flood CTA */}
+          <Reveal delay={120} className="lg:col-span-7 lg:pl-10 space-y-7">
+            <p className="text-lg sm:text-xl text-[#181A20] leading-[1.55] max-w-[540px]">
+              Order affordable mobile data bundles for yourself or your family in a few taps. If you sell data, open a free agent account, set your own prices, share your store link, and withdraw your profits anytime.
+            </p>
+            <div className="flex flex-wrap items-center gap-3.5">
+              <LusionPill to="/register" variant="white">
+                Start Selling Now
+              </LusionPill>
+              <LusionPill to="/track" variant="soft">
+                Track an Order
+              </LusionPill>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* SECTION 3: NETWORKS AND TOOLS (Lusion 2-Column Borderless Project Grid) */}
+      <section className="pt-8 pb-24 sm:pb-28 max-w-[1440px] mx-auto px-5 sm:px-10 lg:px-[72px]">
+        <Reveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12 sm:mb-16">
+          <h2 className="font-display text-4xl sm:text-5xl lg:text-[56px] font-normal text-black leading-[1.06]">
+            Networks and tools
+          </h2>
+          <p className="text-base text-[#686E7E] max-w-sm leading-relaxed">
+            Pick a network to sell or buy live bundles, or sign in to manage your storefront.
+          </p>
+        </Reveal>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-14 sm:gap-y-20">
+          {NETWORK_CARDS.map((card, idx) => (
+            <Reveal key={card.title} delay={idx * 90}>
+              <Link to={card.to} className="lusion-project-card block group">
+                <div className="relative rounded-[15px] overflow-hidden bg-[#101219] aspect-[16/10.5] mb-4">
+                  <img
+                    src={card.image}
+                    alt={card.title}
+                    className={`project-media-img w-full h-full object-cover ${card.imagePos}`}
+                    loading="lazy"
+                  />
+                  {card.logo && (
+                    <div
+                      className="absolute left-4 bottom-4 rounded-[10px] px-3 py-2 lusion-shadow flex items-center justify-center"
+                      style={{ backgroundColor: card.logoBg }}
+                    >
+                      <img
+                        src={card.logo}
+                        alt={card.title}
+                        className="h-6 w-14 object-contain"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.07em] text-[#686E7E] mb-2">
+                  {card.tag}
+                </div>
+                <div className="flex items-center gap-3 text-black">
+                  <ThinArrow className="project-arrow w-6 h-6 shrink-0" />
+                  <h3 className="font-display text-2xl sm:text-[32px] font-normal leading-tight">
+                    {card.title}
+                  </h3>
+                </div>
               </Link>
             </Reveal>
-            <div className="grid grid-cols-2 gap-4">
-              {[
-                "No setup or listing fees",
-                "Instant Mobile Money payouts",
-                "Unlimited sub-agent network",
-                "24/7 automated delivery",
-              ].map((item, i) => (
-                <Reveal key={item} variant="scale" delay={i * 100} className="glass-panel-dark rounded-2xl p-5 hover:-translate-y-1 transition-transform duration-300">
-                  <CheckCircle2 className="w-5 h-5 text-action-400 mb-3" />
-                  <p className="text-white text-sm font-medium leading-snug">{item}</p>
-                </Reveal>
-              ))}
-            </div>
-          </div>
+          ))}
+        </div>
+
+        <div className="mt-16 flex justify-center">
+          <LusionPill to="/register" variant="white">
+            Create Free Agent Account
+          </LusionPill>
         </div>
       </section>
 
-      {/* Footer — multi-column */}
-      <footer className="pt-16 pb-8 bg-slate-900">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-white/10">
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <div className="w-8 h-8 bg-linear-to-br from-brand-500 to-sky-500 rounded-lg flex items-center justify-center">
-                  <Wifi className="w-4 h-4 text-white" />
-                </div>
-                <span className="font-display font-bold text-white text-lg">DataGuy</span>
+      {/* SECTION 4: OBSIDIAN CONTRAST BAND (#000000) */}
+      <section
+        id="obsidian-showcase"
+        className="bg-black text-white py-24 sm:py-32"
+      >
+        <div className="max-w-[1440px] mx-auto px-5 sm:px-10 lg:px-[72px] space-y-16">
+          <Reveal className="space-y-5 max-w-[920px]">
+            <p className="font-mono text-xs uppercase tracking-[0.1em] text-[#9BA0AE]">
+              Built for Ghana
+            </p>
+            <h2 className="font-display text-4xl sm:text-5xl lg:text-[62px] font-normal leading-[1.06]">
+              Run your own data shop or buy for yourself in seconds.
+            </h2>
+          </Reveal>
+
+          {/* 3-Column Hairline Metrics (Live Backend Stats) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
+            <Reveal className="py-7 border-y border-[#2B2E3A]">
+              <div className="font-display text-4xl sm:text-5xl font-normal text-white mb-2">
+                <StatCounter
+                  target={stats.ordersDelivered}
+                  fallback={142800}
+                  isLoading={isLoading}
+                />
               </div>
-              <p className="text-sm text-slate-400 leading-relaxed max-w-xs">
-                Ghana's data bundle reselling platform for MTN, Telecel and AirtelTigo agents.
+              <p className="text-sm text-[#9BA0AE]">
+                Bundles delivered across Ghana
               </p>
-              <div className="flex items-center gap-3 mt-5">
-                <a href="#" className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">
-                  <Facebook className="w-4 h-4" />
-                </a>
-                <a href="#" className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">
-                  <Twitter className="w-4 h-4" />
-                </a>
-                <a href="#" className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-colors">
-                  <Instagram className="w-4 h-4" />
-                </a>
+            </Reveal>
+
+            <Reveal delay={90} className="py-7 border-y border-[#2B2E3A]">
+              <div className="font-display text-4xl sm:text-5xl font-normal text-white mb-2">
+                <StatCounter
+                  target={stats.activeAgents}
+                  fallback={5000}
+                  isLoading={isLoading}
+                />
+              </div>
+              <p className="text-sm text-[#9BA0AE]">
+                Active agents and sub-agents selling daily
+              </p>
+            </Reveal>
+
+            <Reveal delay={180} className="py-7 border-y border-[#2B2E3A]">
+              <div className="font-display text-4xl sm:text-5xl font-normal text-white mb-2">
+                <StatCounter
+                  target={stats.successRate}
+                  fallback={99.4}
+                  isLoading={isLoading}
+                  suffix="%"
+                  decimals={1}
+                />
+              </div>
+              <p className="text-sm text-[#9BA0AE]">
+                Fulfillment reliability across MTN, Telecel, and AT
+              </p>
+            </Reveal>
+          </div>
+
+          <Reveal className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <p className="text-base sm:text-lg text-[#9BA0AE] max-w-xl leading-relaxed">
+              Agents set custom prices for every bundle, invite sub-agents, and withdraw profits straight to Mobile Money.
+            </p>
+            <LusionPill to="/register" variant="white">
+              Open Agent Account
+            </LusionPill>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* SECTION 5: PURE WHITE LUSION FOOTER */}
+      <footer className="bg-white text-black pt-20 pb-12">
+        <div className="max-w-[1440px] mx-auto px-5 sm:px-10 lg:px-[72px]">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 pb-16">
+            {/* Left Contact and Links */}
+            <div className="lg:col-span-6 grid grid-cols-2 gap-8">
+              <div className="space-y-3">
+                <div className="font-display text-base font-medium tracking-[0.08em]">
+                  DATAGUY
+                </div>
+                <div className="text-sm text-[#686E7E] leading-7">
+                  <p>Accra, Ghana</p>
+                  <p>support@dataguy.shop</p>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3 text-sm">
+                <Link to="/track" className="hover:text-[#1A2FFB] transition-colors">
+                  Track Order
+                </Link>
+                <Link to="/login" className="hover:text-[#1A2FFB] transition-colors">
+                  Agent Login
+                </Link>
+                <Link to="/register" className="hover:text-[#1A2FFB] transition-colors">
+                  Become an Agent
+                </Link>
+                <Link to="/support" className="hover:text-[#1A2FFB] transition-colors">
+                  Support
+                </Link>
+                <Link to="/terms" className="hover:text-[#1A2FFB] transition-colors">
+                  Terms of Service
+                </Link>
+                <Link to="/privacy" className="hover:text-[#1A2FFB] transition-colors">
+                  Privacy Policy
+                </Link>
               </div>
             </div>
 
-            <div>
-              <h4 className="text-sm font-display font-bold text-white mb-4">Product</h4>
-              <ul className="space-y-3 text-sm text-slate-400">
-                <li><a href="#features" className="hover:text-white transition-colors">Features</a></li>
-                <li><a href="#how-it-works" className="hover:text-white transition-colors">How it Works</a></li>
-                <li><Link to="/track" className="hover:text-white transition-colors">Track Order</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="text-sm font-display font-bold text-white mb-4">Company</h4>
-              <ul className="space-y-3 text-sm text-slate-400">
-                <li><Link to="/support" className="hover:text-white transition-colors">Support</Link></li>
-                <li><Link to="/register" className="hover:text-white transition-colors">Become an Agent</Link></li>
-              </ul>
-            </div>
-
-            <div>
-              <h4 className="text-sm font-display font-bold text-white mb-4">Legal</h4>
-              <ul className="space-y-3 text-sm text-slate-400">
-                <li><Link to="/terms" className="hover:text-white transition-colors">Terms of Service</Link></li>
-                <li><Link to="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
-              </ul>
+            {/* Right Quick Track Input (Lusion borderless #F0F1FA 18px box) */}
+            <div className="lg:col-span-6 space-y-5">
+              <h3 className="font-display text-3xl sm:text-4xl font-normal leading-[1.1]">
+                Track an order
+                <br />
+                anytime
+              </h3>
+              <form onSubmit={handleQuickTrack} className="relative max-w-lg">
+                <input
+                  type="text"
+                  value={trackInput}
+                  onChange={(e) => setTrackInput(e.target.value)}
+                  placeholder="Enter your order ID or phone number"
+                  className="w-full h-14 pl-5 pr-14 rounded-[18px] bg-[#F0F1FA] text-sm text-black placeholder:text-[#9BA0AE] focus:outline-none focus:ring-2 focus:ring-black/15"
+                />
+                <button
+                  type="submit"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full flex items-center justify-center text-black hover:bg-black hover:text-white transition-colors cursor-pointer"
+                  aria-label="Track order"
+                >
+                  <ThinArrow className="w-5 h-5" />
+                </button>
+              </form>
             </div>
           </div>
 
-          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-            <p className="text-sm text-slate-500">© 2026 DataGuy. All rights reserved.</p>
-            <p className="text-sm text-slate-500">Made for agents across Ghana 🇬🇭</p>
+          <div className="pt-7 border-t border-[#E4E6EF] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#686E7E]">
+            <p>Copyright 2026 DataGuy Ghana. All rights reserved.</p>
+            <p className="font-mono">MTN, Telecel, and AT bundles.</p>
           </div>
         </div>
       </footer>
