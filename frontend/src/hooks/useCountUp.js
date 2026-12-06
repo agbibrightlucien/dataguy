@@ -18,7 +18,7 @@ export function useCountUp(target, { start = true, duration = 1200 } = {}) {
     const from = 0;
 
     const tick = (now) => {
-      const progress = Math.min((now - startTime) / duration, 1);
+      const progress = Math.max(0, Math.min((now - startTime) / duration, 1));
       const eased = 1 - Math.pow(1 - progress, 3);
       setValue(from + (numericTarget - from) * eased);
       if (progress < 1) {
