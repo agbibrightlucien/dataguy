@@ -74,6 +74,137 @@ export const sendSMS = async (recipients, message) => {
 };
 
 /**
+ * Send personalized SMS messages in batches via Moolre SMS API.
+ * Each entry has its own { recipient, message } so every customer can receive
+ * their personal agent or sub-agent storefront link in a single-page SMS.
+ *
+ * @param {Array<{ recipient: string, message: string }>} entries
+ * @param {{ batchSize?: number }} options
+ * @returns {Promise<{ success: boolean, totalAttempted: number, sentCount: number, failedCount: number, batchesSent: number, batchesFailed: number, message?: string }>}
+ */
+export const sendPersonalizedSMSBatch = async (
+  entries = [],
+  { batchSize = 50 } = {},
+) => {
+  const vaskey = process.env.MOOLRE_VASKEY;
+  const senderId = process.env.MOOLRE_SMS_SENDER_ID;
+
+  const validEntries = (Array.isArray(entries) ? entries : [])
+    .map((entry) => ({
+      recipient: String(entry?.recipient || "").trim(),
+      message: String(entry?.message || "").trim(),
+    }))
+    .filter((entry) => entry.recipient.length > 0 && entry.message.length > 0);
+
+  if (validEntries.length === 0) {
+    return {
+      success: true,
+      totalAttempted: 0,
+      sentCount: 0,
+      failedCount: 0,
+      batchesSent: 0,
+      batchesFailed: 0,
+      message: "No valid SMS recipients to send.",
+    };
+  }
+
+  if (
+    !vaskey ||
+    !senderId ||
+    vaskey === "your-vaskey-here" ||
+    senderId === "your-sender-id-here"
+  ) {
+    logger.warn(
+      "Personalized SMS batch skipped: MOOLRE_VASKEY or MOOLRE_SMS_SENDER_ID is missing or invalid.",
+    );
+    return {
+      success: false,
+      totalAttempted: validEntries.length,
+      sentCount: 0,
+      failedCount: validEntries.length,
+      batchesSent: 0,
+      batchesFailed: 1,
+      message: "SMS configuration is missing or invalid in server environment.",
+    };
+  }
+
+  const chunkSize = Math.max(1, Math.min(100, Number(batchSize) || 50));
+  let sentCount = 0;
+  let failedCount = 0;
+  let batchesSent = 0;
+  let batchesFailed = 0;
+  let lastError = null;
+
+  for (let i = 0; i < validEntries.length; i += chunkSize) {
+    const chunk = validEntries.slice(i, i + chunkSize);
+    const payload = {
+      type: 1,
+      senderid: senderId,
+      messages: chunk,
+    };
+
+    try {
+      logger.info("Sending personalized SMS batch", {
+        batchIndex: Math.floor(i / chunkSize) + 1,
+        batchSize: chunk.length,
+        sampleRecipient: chunk[0].recipient,
+      });
+
+      const response = await fetch(MOOLRE_SMS_API_URL, {
+        method: "POST",
+        headers: {
+          "X-API-VASKEY": vaskey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || data.status !== 1) {
+        failedCount += chunk.length;
+        batchesFailed += 1;
+        lastError = data?.message || `HTTP ${response.status}`;
+        logger.error("Personalized SMS batch failed", {
+          batchIndex: Math.floor(i / chunkSize) + 1,
+          status: response.status,
+          data,
+        });
+      } else {
+        sentCount += chunk.length;
+        batchesSent += 1;
+        logger.info("Personalized SMS batch sent", {
+          batchIndex: Math.floor(i / chunkSize) + 1,
+          count: chunk.length,
+          code: data.code,
+        });
+      }
+    } catch (error) {
+      failedCount += chunk.length;
+      batchesFailed += 1;
+      lastError = error.message || "SMS network error";
+      logger.error("Error sending personalized SMS batch", {
+        batchIndex: Math.floor(i / chunkSize) + 1,
+        error: lastError,
+      });
+    }
+  }
+
+  return {
+    success: sentCount > 0 && batchesFailed === 0,
+    totalAttempted: validEntries.length,
+    sentCount,
+    failedCount,
+    batchesSent,
+    batchesFailed,
+    message:
+      sentCount > 0
+        ? `Sent ${sentCount} of ${validEntries.length} personalized SMS message(s).`
+        : lastError || "Failed to send personalized SMS batch.",
+  };
+};
+
+/**
  * Notify administrators when an order fails to process.
  * Suppresses duplicate SMS notifications for:
  * 1. The same order if an SMS alert was already sent (e.g. during automatic retries).
