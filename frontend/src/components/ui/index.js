@@ -22,3 +22,10 @@ export {
 export { default as Modal, ConfirmModal } from "./Modal";
 export { default as PushNotificationPrompt } from "./PushNotificationPrompt";
 export { default as Reveal } from "./Reveal";
+export {
+  LusionPill,
+  CarrierLogo,
+  LusionScrollBar,
+  LusionPreloader,
+} from "./LusionPrimitives";
+export { SecondOrderDynamics, useSpringTilt } from "../../utils/lusionMotion";
