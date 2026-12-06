@@ -21,10 +21,10 @@ const variants = {
 };
 
 const sizes = {
-  sm: "h-9 px-4 text-xs",
-  md: "h-10 px-5 text-sm",
-  lg: "h-12 px-7 text-sm",
-  icon: "h-10 w-10",
+  sm: "h-9 min-h-9 px-4 text-xs",
+  md: "h-11 min-h-11 px-5 text-sm",
+  lg: "h-12 min-h-12 px-7 text-sm",
+  icon: "h-10 min-h-10 w-10",
 };
 
 const Button = forwardRef(
