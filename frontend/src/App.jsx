@@ -135,44 +135,40 @@ function App() {
         toastOptions={{
           duration: 4000,
           style: {
-            background: "#1e293b",
-            color: "#fff",
-            whiteSpace: "pre-line", // Allow line breaks in toast messages
-            maxWidth: "500px",
+            background: "#000000",
+            color: "#FFFFFF",
+            borderRadius: "14px",
+            fontSize: "13px",
+            padding: "12px 16px",
+            boxShadow: "0 16px 40px rgba(0, 0, 0, 0.18)",
+            whiteSpace: "pre-line",
+            maxWidth: "460px",
           },
           success: {
             iconTheme: {
-              primary: "#22c55e",
-              secondary: "#fff",
+              primary: "#4ADE80",
+              secondary: "#000000",
             },
           },
           error: {
             iconTheme: {
-              primary: "#ef4444",
-              secondary: "#fff",
+              primary: "#F87171",
+              secondary: "#000000",
             },
             style: {
-              background: "#1e293b",
-              color: "#fff",
-              whiteSpace: "pre-line", // Allow line breaks in error messages
-              maxWidth: "500px",
+              background: "#000000",
+              color: "#FFFFFF",
+              borderRadius: "14px",
+              fontSize: "13px",
+              padding: "12px 16px",
+              boxShadow: "0 16px 40px rgba(0, 0, 0, 0.18)",
+              whiteSpace: "pre-line",
+              maxWidth: "460px",
             },
           },
         }}
       />
     </BrowserRouter>
-  );
-}
-
-// Temporary placeholder component for pages we haven't built yet
-function PlaceholderPage({ title }) {
-  return (
-    <div className="flex items-center justify-center py-20">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold text-slate-900 mb-2">{title}</h1>
-        <p className="text-slate-600">This page is coming soon.</p>
-      </div>
-    </div>
   );
 }
 
