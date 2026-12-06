@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Save, RefreshCw } from "lucide-react";
 import {
-  Tag,
-  Save,
-  RefreshCw,
-  Wifi,
-  AlertCircle,
-  CheckCircle,
-  Info,
-} from "lucide-react";
-import { Card, Button, Input, Badge, EmptyState, SkeletonTable, Reveal } from "../../components/ui";
+  Card,
+  Button,
+  Badge,
+  EmptyState,
+  SkeletonTable,
+  Reveal,
+  CarrierLogo,
+} from "../../components/ui";
 import { pricingApi } from "../../api";
 import { formatCurrency } from "../../utils/formatters";
 import { NETWORKS } from "../../utils/constants";
@@ -24,8 +24,8 @@ export default function AgentPricingPage() {
   const [editedPrices, setEditedPrices] = useState({});
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedNetwork, setSelectedNetwork] = useState(null);
+  const [quickMarkup, setQuickMarkup] = useState("2.00");
 
-  // Fetch bundles with pricing
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["myPricingBundles", isAgent],
     queryFn: () =>
@@ -34,25 +34,50 @@ export default function AgentPricingPage() {
 
   const bundles = data?.data?.bundles || [];
 
-  // Save mutation
+  const parseVolume = (volume) => {
+    if (!volume) return 0;
+    const match = volume.toString().match(/([\d.]+)\s*(GB|MB|TB)/i);
+    if (!match) return 0;
+    const value = parseFloat(match[1]);
+    const unit = match[2].toUpperCase();
+    if (unit === "MB") return value / 1000;
+    if (unit === "TB") return value * 1000;
+    return value;
+  };
+
+  const bundlesByNetwork = bundles.reduce((acc, bundle) => {
+    if (!bundle.isActive) return acc;
+    if (!acc[bundle.network]) acc[bundle.network] = [];
+    acc[bundle.network].push(bundle);
+    return acc;
+  }, {});
+
+  Object.keys(bundlesByNetwork).forEach((network) => {
+    bundlesByNetwork[network].sort(
+      (a, b) => parseVolume(a.volume) - parseVolume(b.volume)
+    );
+  });
+
+  const availableNetworks = Object.keys(bundlesByNetwork);
+  const activeNetwork = selectedNetwork || availableNetworks[0] || "";
+
   const saveMutation = useMutation({
     mutationFn: async () => {
       const prices = Object.entries(editedPrices).map(([bundleId, prices]) => ({
         bundleId,
-        ...(prices.customerPrice !== undefined ? { customerPrice: parseFloat(prices.customerPrice) } : {}),
+        ...(prices.customerPrice !== undefined
+          ? { customerPrice: parseFloat(prices.customerPrice) }
+          : {}),
         ...(isAgent && prices.subAgentPrice !== undefined
           ? { subAgentPrice: parseFloat(prices.subAgentPrice) }
           : {}),
       }));
 
-      if (isAgent) {
-        return pricingApi.bulkSetAgentPrices(prices);
-      } else {
-        return pricingApi.bulkSetSubAgentPrices(prices);
-      }
+      if (isAgent) return pricingApi.bulkSetAgentPrices(prices);
+      return pricingApi.bulkSetSubAgentPrices(prices);
     },
     onSuccess: () => {
-      toast.success("Prices saved successfully");
+      toast.success("Prices saved.");
       setEditedPrices({});
       setHasChanges(false);
       queryClient.invalidateQueries(["myPricingBundles"]);
@@ -61,25 +86,12 @@ export default function AgentPricingPage() {
       toast.error(
         getErrorMessage(
           error,
-          "Unable to save prices. Please ensure all prices are valid.",
-        ),
+          "Unable to save prices. Check that all prices are valid."
+        )
       );
     },
   });
 
-  const handleBackToNetworks = () => {
-    if (hasChanges) {
-      const confirmLeave = window.confirm(
-        "You have unsaved changes. Are you sure you want to leave? Your changes will be lost."
-      );
-      if (!confirmLeave) return;
-    }
-    setEditedPrices({});
-    setHasChanges(false);
-    setSelectedNetwork(null);
-  };
-
-  // Handle price change
   const handlePriceChange = (bundleId, field, value) => {
     setEditedPrices((prev) => ({
       ...prev,
@@ -91,13 +103,11 @@ export default function AgentPricingPage() {
     setHasChanges(true);
   };
 
-  // Get current price for a bundle
   const getCurrentPrice = (bundle, field) => {
     if (editedPrices[bundle.id]?.[field] !== undefined) {
       return editedPrices[bundle.id][field];
     }
     if (field === "customerPrice") {
-      // For agents: default to adminPrice. For sub-agents: default to agentPrice (parent's sub-agent price)
       const defaultPrice = isAgent
         ? bundle.adminPrice
         : bundle.agentPrice || bundle.adminPrice;
@@ -109,520 +119,224 @@ export default function AgentPricingPage() {
     return "";
   };
 
-  // Get cost price for a bundle (what the agent/sub-agent pays)
   const getCostPrice = (bundle) => {
-    if (isAgent) {
-      return parseFloat(bundle.adminPrice);
-    }
-    // Sub-agent pays the parent agent's sub-agent price
+    if (isAgent) return parseFloat(bundle.adminPrice);
     return parseFloat(bundle.agentPrice || bundle.adminPrice);
   };
 
-  // Validate price
   const validatePrice = (bundle, field, value) => {
     const numValue = parseFloat(value);
     const costPrice = getCostPrice(bundle);
 
     if (isNaN(numValue) || numValue <= 0) {
-      return { valid: false, message: "Price must be greater than 0" };
+      return { valid: false, message: "Must be above 0" };
     }
-
     if (numValue < costPrice) {
       return {
         valid: false,
-        message: `Cannot be less than cost (${formatCurrency(costPrice)})`,
+        message: `Below cost (${formatCurrency(costPrice)})`,
       };
     }
-
     if (field === "subAgentPrice" && isAgent) {
       const customerPrice = parseFloat(
-        getCurrentPrice(bundle, "customerPrice"),
+        getCurrentPrice(bundle, "customerPrice")
       );
       if (numValue > customerPrice) {
-        return { valid: false, message: "Cannot exceed customer price" };
+        return { valid: false, message: "Above customer price" };
       }
     }
-
     return { valid: true };
   };
 
-  // Helper function to parse volume string to number (e.g., "1GB" -> 1, "500MB" -> 0.5)
-  const parseVolume = (volume) => {
-    if (!volume) return 0;
-    const match = volume.toString().match(/([\d.]+)\s*(GB|MB|TB)/i);
-    if (!match) return 0;
-    const value = parseFloat(match[1]);
-    const unit = match[2].toUpperCase();
-    if (unit === "MB") return value / 1000; // Convert MB to GB
-    if (unit === "TB") return value * 1000; // Convert TB to GB
-    return value; // Already in GB
-  };
-
-  // Group bundles by network
-  const bundlesByNetwork = bundles.reduce((acc, bundle) => {
-    if (!bundle.isActive) return acc;
-    if (!acc[bundle.network]) {
-      acc[bundle.network] = [];
+  const applyQuickMarkup = () => {
+    const add = parseFloat(quickMarkup);
+    if (isNaN(add) || add < 0 || !activeNetwork) {
+      toast.error("Enter a valid markup amount.");
+      return;
     }
-    acc[bundle.network].push(bundle);
-    return acc;
-  }, {});
-
-  // Sort bundles by volume (smallest to largest) within each network
-  Object.keys(bundlesByNetwork).forEach((network) => {
-    bundlesByNetwork[network].sort((a, b) => {
-      const volumeA = parseVolume(a.volume);
-      const volumeB = parseVolume(b.volume);
-      return volumeA - volumeB;
-    });
-  });
-
-  const getNetworkData = (network) => {
-    return (
-      NETWORKS.find((n) => n.value === network) || {
-        label: network,
-        color: "bg-slate-500",
-      }
-    );
+    const list = bundlesByNetwork[activeNetwork] || [];
+    const next = { ...editedPrices };
+    for (const bundle of list) {
+      const cost = getCostPrice(bundle);
+      next[bundle.id] = {
+        ...next[bundle.id],
+        customerPrice: (cost + add).toFixed(2),
+      };
+    }
+    setEditedPrices(next);
+    setHasChanges(true);
+    toast.success(`Added GHS ${add.toFixed(2)} markup to ${activeNetwork} bundles.`);
   };
+
+  const getNetworkLabel = (net) =>
+    NETWORKS.find((n) => n.value === net)?.label || net;
+
+  const activeBundles = activeNetwork
+    ? bundlesByNetwork[activeNetwork] || []
+    : [];
 
   return (
     <div className="space-y-6 pb-20 sm:pb-6">
-      {/* Page Header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">My Pricing</h1>
-          <p className="text-slate-600 mt-1">
-            Set your selling prices for data bundles
+          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
+            My selling prices
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Set your markup on top of base bundle cost. Customers see your selling price on your store link.
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+
+        <div className="flex items-center gap-3">
           <Button
             variant="outline"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="w-full sm:w-auto"
           >
             <RefreshCw
-              className={`w-4 h-4 mr-2 ${isFetching ? "animate-spin" : ""}`}
+              className={`w-4 h-4 ${isFetching ? "animate-spin" : ""}`}
             />
             Refresh
           </Button>
-          {hasChanges && (
-            <Button
-              onClick={() => saveMutation.mutate()}
-              disabled={saveMutation.isPending}
-              className="shimmer-sweep w-full sm:w-auto hidden sm:flex hover:-translate-y-0.5 transition-all"
-            >
-              <Save className="w-4 h-4 mr-2" />
-              {saveMutation.isPending ? "Saving..." : "Save Changes"}
-            </Button>
-          )}
+          <Button
+            variant="primary"
+            onClick={() => saveMutation.mutate()}
+            disabled={!hasChanges || saveMutation.isPending}
+            isLoading={saveMutation.isPending}
+          >
+            <Save className="w-4 h-4" />
+            Save all changes
+          </Button>
         </div>
       </div>
 
-      {/* Info Card */}
-      <Reveal as={Card} delay={80} className="p-4 bg-brand-50 border-brand-200">
-        <div className="flex items-start gap-3">
-          <Info className="w-5 h-5 text-brand-600 shrink-0 mt-0.5" />
-          <div className="text-sm text-brand-900">
-            <p className="font-medium mb-2">Pricing Rules:</p>
-            <ul className="space-y-1.5 list-disc list-inside">
-              <li className="leading-relaxed">
-                Customer price must be equal to or higher than your cost price
-              </li>
-              {isAgent && (
-                <li className="leading-relaxed">
-                  Sub-agent price must be between your cost and customer price
-                </li>
-              )}
-              <li className="leading-relaxed">
-                Your profit = Customer Price - Your Cost
-              </li>
-            </ul>
-          </div>
-        </div>
-      </Reveal>
-
-      {/* Pricing Table / Network Cards */}
-      {isLoading ? (
-        <Card>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-               <thead>
-                 <tr className="border-b border-slate-100 bg-brand-50/40">
-                    <th className="text-left p-4 text-sm font-medium text-slate-600">Bundle</th>
-                    <th className="text-left p-4 text-sm font-medium text-slate-600">Your Cost</th>
-                    <th className="text-left p-4 text-sm font-medium text-slate-600">Customer Price</th>
-                    <th className="text-left p-4 text-sm font-medium text-slate-600">Status</th>
-                 </tr>
-               </thead>
-               <tbody>
-                 <tr>
-                   <td colSpan={6} className="p-4">
-                     <SkeletonTable rows={5} columns={isAgent ? 6 : 5} />
-                   </td>
-                 </tr>
-               </tbody>
-            </table>
-          </div>
-        </Card>
-      ) : Object.keys(bundlesByNetwork).length === 0 ? (
-        <Card className="p-8">
-           <EmptyState
-              icon={Tag}
-              title="No bundles found"
-              description="There are currently no active data bundles available for you to set pricing on."
-           />
-        </Card>
-      ) : !selectedNetwork ? (
-        <div className="space-y-6">
-          <Reveal className="text-center max-w-xl mx-auto py-6">
-            <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Select a Mobile Network</h2>
-            <p className="text-slate-500 mt-2 text-sm sm:text-base">
-              Choose a network to configure customer and sub-agent bundle pricing
-            </p>
-          </Reveal>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-            {["MTN", "TELECEL", "AT", "AIRTELTIGO"].map((networkKey, i) => {
-              const count = bundlesByNetwork[networkKey]?.length || 0;
-              const networkInfo = getNetworkData(networkKey);
-
-              // Custom gradient card styles matching the branding colors
-              let cardGradient = "from-slate-500 to-slate-600 shadow-slate-100/50 hover:shadow-slate-200/80";
-              let badgeColor = "bg-slate-100 text-slate-800";
-              if (networkKey === "MTN") {
-                cardGradient = "from-amber-400 to-yellow-500 shadow-yellow-100/50 hover:shadow-yellow-200/80";
-                badgeColor = "bg-yellow-100 text-yellow-900";
-              } else if (networkKey === "TELECEL") {
-                cardGradient = "from-red-500 to-rose-600 shadow-red-100/50 hover:shadow-red-200/80";
-                badgeColor = "bg-red-100 text-red-900";
-              } else if (networkKey === "AT" || networkKey === "AIRTELTIGO") {
-                cardGradient = "from-indigo-500 to-indigo-600 shadow-indigo-100/50 hover:shadow-indigo-200/80";
-                badgeColor = "bg-indigo-100 text-indigo-900";
-              }
-
+      {/* Network Selector Tabs + Quick Markup Bar */}
+      {!isLoading && availableNetworks.length > 0 && (
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {availableNetworks.map((net) => {
+              const active = activeNetwork === net;
               return (
-                <Reveal
-                  key={networkKey}
-                  as="button"
-                  variant="scale"
-                  delay={i * 80}
-                  onClick={() => setSelectedNetwork(networkKey)}
-                  className={`group relative overflow-hidden rounded-2xl bg-linear-to-br ${cardGradient} p-6 text-white text-left transition-all duration-300 hover:-translate-y-1 hover:shadow-xl focus:outline-none focus:ring-2 focus:ring-brand-500/30 h-44 flex flex-col justify-between`}
+                <button
+                  key={net}
+                  type="button"
+                  onClick={() => setSelectedNetwork(net)}
+                  className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-[14px] bg-white lusion-shadow transition-all cursor-pointer ${
+                    active ? "ring-[1.5px] ring-black" : "opacity-75 hover:opacity-100"
+                  }`}
                 >
-                  {/* Absolute decoration */}
-                  <div className="absolute right-0 bottom-0 translate-x-4 translate-y-4 opacity-10 transition-transform duration-500 group-hover:scale-110">
-                    <Wifi className="w-36 h-36" />
-                  </div>
-
-                  <div className="flex items-center justify-between z-10">
-                    <div className="p-3 bg-white/10 rounded-xl backdrop-blur-sm">
-                      <Wifi className="w-6 h-6" />
-                    </div>
-                    <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${badgeColor}`}>
-                      {count} {count === 1 ? "bundle" : "bundles"}
-                    </span>
-                  </div>
-
-                  <div className="z-10">
-                    <h3 className="text-2xl font-bold tracking-tight">{networkInfo.label}</h3>
-                    <p className="text-white/80 text-xs mt-1">Configure pricing & profit margins</p>
-                  </div>
-                </Reveal>
+                  <CarrierLogo network={net} showLabel={false} size="sm" />
+                  <span className="text-sm font-medium text-black">
+                    {getNetworkLabel(net)}
+                  </span>
+                  <span className="font-mono text-[11px] text-[#686E7E]">
+                    ({bundlesByNetwork[net]?.length || 0})
+                  </span>
+                </button>
               );
             })}
           </div>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleBackToNetworks}
-              className="flex items-center gap-1.5"
+
+          <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-[14px] bg-white lusion-shadow self-start lg:self-auto">
+            <span className="text-xs text-[#686E7E]">Quick markup:</span>
+            <div className="inline-flex items-center bg-[#F0F1FA] rounded-[8px] px-2.5 py-1 gap-1.5">
+              <span className="font-mono text-[11px] text-[#686E7E]">+ GHS</span>
+              <input
+                type="number"
+                step="0.50"
+                min="0"
+                value={quickMarkup}
+                onChange={(e) => setQuickMarkup(e.target.value)}
+                className="w-14 bg-transparent font-mono text-xs font-medium text-black focus:outline-none text-right"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={applyQuickMarkup}
+              className="font-mono text-[11px] font-medium uppercase tracking-[0.05em] text-black hover:text-[#1A2FFB] cursor-pointer"
             >
-              ← Back to Networks
-            </Button>
+              Apply
+            </button>
           </div>
+        </div>
+      )}
 
-          {(() => {
-            const networkBundles = bundlesByNetwork[selectedNetwork] || [];
-            const networkData = getNetworkData(selectedNetwork);
+      {/* Pricing Table */}
+      <Reveal as={Card} className="p-6">
+        {isLoading ? (
+          <SkeletonTable rows={6} columns={isAgent ? 6 : 5} />
+        ) : activeBundles.length === 0 ? (
+          <EmptyState
+            icon="empty"
+            title="No active bundles"
+            description="There are no active data bundles available to price right now."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="lusion-table">
+              <thead>
+                <tr>
+                  <th className="text-left">Bundle</th>
+                  <th className="text-left">Network</th>
+                  <th className="text-right">Base Cost</th>
+                  <th className="text-center">Your Selling Price</th>
+                  {isAgent && (
+                    <th className="text-center">Sub-Agent Price</th>
+                  )}
+                  <th className="text-right">Your Profit</th>
+                  <th className="text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeBundles.map((bundle) => {
+                  const costPrice = getCostPrice(bundle);
+                  const customerPrice = parseFloat(
+                    getCurrentPrice(bundle, "customerPrice")
+                  );
+                  const profit = customerPrice - costPrice;
+                  const customerVal = validatePrice(
+                    bundle,
+                    "customerPrice",
+                    getCurrentPrice(bundle, "customerPrice")
+                  );
+                  const subAgentVal = isAgent
+                    ? validatePrice(
+                        bundle,
+                        "subAgentPrice",
+                        getCurrentPrice(bundle, "subAgentPrice")
+                      )
+                    : { valid: true };
+                  const hasError = !customerVal.valid || !subAgentVal.valid;
+                  const isEdited = !!editedPrices[bundle.id];
 
-            if (networkBundles.length === 0) {
-              return (
-                <Card className="p-8">
-                  <EmptyState
-                    icon={Tag}
-                    title="No active bundles"
-                    description={`There are currently no active ${networkData.label} bundles available.`}
-                  />
-                </Card>
-              );
-            }
-
-            return (
-              <Reveal as={Card} className="overflow-hidden">
-                {/* Network Header */}
-                <div
-                  className={`${networkData.color} text-white px-4 py-3 sm:py-4 flex items-center gap-2 sm:gap-3`}
-                >
-                  <Wifi className="w-4 h-4 sm:w-5 sm:h-5" />
-                  <span className="text-base sm:text-lg font-semibold">
-                    {networkData.label}
-                  </span>
-                  <Badge
-                    variant="secondary"
-                    className="bg-white/20 text-white text-xs"
-                  >
-                    {networkBundles.length}{" "}
-                    {networkBundles.length === 1 ? "bundle" : "bundles"}
-                  </Badge>
-                </div>
-
-                {/* Desktop Table View */}
-                <div className="hidden lg:block overflow-x-auto">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-slate-100 bg-brand-50/40">
-                        <th className="text-left p-4 text-sm font-medium text-slate-600">
-                          Bundle
-                        </th>
-                        <th className="text-left p-4 text-sm font-medium text-slate-600">
-                          Your Cost
-                        </th>
-                        <th className="text-left p-4 text-sm font-medium text-slate-600">
-                          Customer Price
-                        </th>
-                        {isAgent && (
-                          <th className="text-left p-4 text-sm font-medium text-slate-600">
-                            Sub-Agent Price
-                          </th>
-                        )}
-                        <th className="text-left p-4 text-sm font-medium text-slate-600">
-                          Your Profit
-                        </th>
-                        <th className="text-left p-4 text-sm font-medium text-slate-600">
-                          Status
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {networkBundles.map((bundle) => {
-                        const costPrice = getCostPrice(bundle);
-                        const customerPrice = parseFloat(
-                          getCurrentPrice(bundle, "customerPrice"),
-                        );
-                        const profit = customerPrice - costPrice;
-                        const customerValidation = validatePrice(
-                          bundle,
-                          "customerPrice",
-                          getCurrentPrice(bundle, "customerPrice"),
-                        );
-                        const subAgentValidation = isAgent
-                          ? validatePrice(
-                              bundle,
-                              "subAgentPrice",
-                              getCurrentPrice(bundle, "subAgentPrice"),
-                            )
-                          : { valid: true };
-
-                        const hasError =
-                          !customerValidation.valid ||
-                          !subAgentValidation.valid;
-                        const isEdited = !!editedPrices[bundle.id];
-
-                        return (
-                          <tr
-                            key={bundle.id}
-                            className={`border-b border-slate-50 ${
-                              hasError ? "bg-red-50" : "hover:bg-brand-50/30"
+                  return (
+                    <tr key={bundle.id}>
+                      <td className="font-medium text-black whitespace-nowrap">
+                        {bundle.volume}{" "}
+                        <span className="text-xs font-normal text-[#686E7E]">
+                          {bundle.validity || "Non-expiry"}
+                        </span>
+                      </td>
+                      <td>
+                        <CarrierLogo network={bundle.network} size="sm" />
+                      </td>
+                      <td className="text-right font-mono text-xs text-[#686E7E] tabular-nums">
+                        {formatCurrency(costPrice)}
+                      </td>
+                      <td className="text-center">
+                        <div className="inline-flex flex-col items-center">
+                          <div
+                            className={`inline-flex items-center justify-between w-32 px-3 py-1.5 rounded-[10px] bg-[#F0F1FA] border ${
+                              !customerVal.valid
+                                ? "border-[#DC2626]"
+                                : "border-transparent focus-within:border-black focus-within:bg-white"
                             }`}
                           >
-                            <td className="p-4">
-                              <span className="font-medium text-slate-900">
-                                {bundle.volume}
-                              </span>
-                            </td>
-                            <td className="p-4">
-                              <span className="text-slate-600">
-                                {formatCurrency(costPrice)}
-                              </span>
-                            </td>
-                            <td className="p-4">
-                              <div className="max-w-30">
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  min={costPrice}
-                                  value={getCurrentPrice(
-                                    bundle,
-                                    "customerPrice",
-                                  )}
-                                  onChange={(e) =>
-                                    handlePriceChange(
-                                      bundle.id,
-                                      "customerPrice",
-                                      e.target.value,
-                                    )
-                                  }
-                                  className={
-                                    !customerValidation.valid
-                                      ? "border-red-300 focus:border-red-500"
-                                      : ""
-                                  }
-                                  placeholder="Enter price"
-                                />
-                                {!customerValidation.valid && (
-                                  <p className="text-xs text-red-600 mt-1">
-                                    {customerValidation.message}
-                                  </p>
-                                )}
-                              </div>
-                            </td>
-                            {isAgent && (
-                              <td className="p-4">
-                                <div className="max-w-30">
-                                  <Input
-                                    type="number"
-                                    step="0.01"
-                                    min={costPrice}
-                                    max={customerPrice}
-                                    value={getCurrentPrice(
-                                      bundle,
-                                      "subAgentPrice",
-                                    )}
-                                    onChange={(e) =>
-                                      handlePriceChange(
-                                        bundle.id,
-                                        "subAgentPrice",
-                                        e.target.value,
-                                      )
-                                    }
-                                    className={
-                                      !subAgentValidation.valid
-                                        ? "border-red-300 focus:border-red-500"
-                                        : ""
-                                    }
-                                    placeholder="Enter price"
-                                  />
-                                  {!subAgentValidation.valid && (
-                                    <p className="text-xs text-red-600 mt-1">
-                                      {subAgentValidation.message}
-                                    </p>
-                                  )}
-                                </div>
-                              </td>
-                            )}
-                            <td className="p-4">
-                              <span
-                                className={`font-medium ${
-                                  profit > 0
-                                    ? "text-action-600"
-                                    : profit < 0
-                                      ? "text-red-600"
-                                      : "text-slate-600"
-                                }`}
-                              >
-                                {profit > 0 ? "+" : ""}
-                                {formatCurrency(profit)}
-                              </span>
-                            </td>
-                            <td className="p-4">
-                              {hasError ? (
-                                <Badge variant="danger" className="gap-1">
-                                  <AlertCircle className="w-3 h-3" />
-                                  Error
-                                </Badge>
-                              ) : isEdited ? (
-                                <Badge variant="warning" className="gap-1">
-                                  <AlertCircle className="w-3 h-3" />
-                                  Unsaved
-                                </Badge>
-                              ) : (
-                                <Badge variant="success" className="gap-1">
-                                  <CheckCircle className="w-3 h-3" />
-                                  Saved
-                                </Badge>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile Card View */}
-                <div className="lg:hidden divide-y divide-slate-100">
-                  {networkBundles.map((bundle) => {
-                    const costPrice = getCostPrice(bundle);
-                    const customerPrice = parseFloat(
-                      getCurrentPrice(bundle, "customerPrice"),
-                    );
-                    const profit = customerPrice - costPrice;
-                    const customerValidation = validatePrice(
-                      bundle,
-                      "customerPrice",
-                      getCurrentPrice(bundle, "customerPrice"),
-                    );
-                    const subAgentValidation = isAgent
-                      ? validatePrice(
-                          bundle,
-                          "subAgentPrice",
-                          getCurrentPrice(bundle, "subAgentPrice"),
-                        )
-                      : { valid: true };
-
-                    const hasError =
-                      !customerValidation.valid || !subAgentValidation.valid;
-                    const isEdited = !!editedPrices[bundle.id];
-
-                    return (
-                      <div
-                        key={bundle.id}
-                        className={`p-4 ${hasError ? "bg-red-50" : ""}`}
-                      >
-                        {/* Bundle Header */}
-                        <div className="flex items-center justify-between mb-4">
-                          <div>
-                            <h4 className="font-semibold text-slate-900 text-lg">
-                              {bundle.volume}
-                            </h4>
-                            <p className="text-sm text-slate-600">
-                              Cost: {formatCurrency(costPrice)}
-                            </p>
-                          </div>
-                          <div>
-                            {hasError ? (
-                              <Badge variant="danger" className="gap-1">
-                                <AlertCircle className="w-3 h-3" />
-                                Error
-                              </Badge>
-                            ) : isEdited ? (
-                              <Badge variant="warning" className="gap-1">
-                                <AlertCircle className="w-3 h-3" />
-                                Unsaved
-                              </Badge>
-                            ) : (
-                              <Badge variant="success" className="gap-1">
-                                <CheckCircle className="w-3 h-3" />
-                                Saved
-                              </Badge>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Pricing Inputs */}
-                        <div className="space-y-4">
-                          {/* Customer Price */}
-                          <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-2">
-                              Customer Price
-                            </label>
-                            <Input
+                            <span className="font-mono text-[10px] text-[#686E7E]">
+                              GHS
+                            </span>
+                            <input
                               type="number"
                               step="0.01"
                               min={costPrice}
@@ -631,30 +345,33 @@ export default function AgentPricingPage() {
                                 handlePriceChange(
                                   bundle.id,
                                   "customerPrice",
-                                  e.target.value,
+                                  e.target.value
                                 )
                               }
-                              className={`text-base ${
-                                !customerValidation.valid
-                                  ? "border-red-300 focus:border-red-500"
-                                  : ""
-                              }`}
-                              placeholder="Enter customer price"
+                              className="w-18 bg-transparent font-mono text-sm font-medium text-black text-right focus:outline-none tabular-nums"
                             />
-                            {!customerValidation.valid && (
-                              <p className="text-xs text-red-600 mt-1">
-                                {customerValidation.message}
-                              </p>
-                            )}
                           </div>
-
-                          {/* Sub-Agent Price (Agents Only) */}
-                          {isAgent && (
-                            <div>
-                              <label className="block text-sm font-medium text-slate-700 mb-2">
-                                Sub-Agent Price
-                              </label>
-                              <Input
+                          {!customerVal.valid && (
+                            <span className="text-[10px] text-[#DC2626] mt-1">
+                              {customerVal.message}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      {isAgent && (
+                        <td className="text-center">
+                          <div className="inline-flex flex-col items-center">
+                            <div
+                              className={`inline-flex items-center justify-between w-32 px-3 py-1.5 rounded-[10px] bg-[#F0F1FA] border ${
+                                !subAgentVal.valid
+                                  ? "border-[#DC2626]"
+                                  : "border-transparent focus-within:border-black focus-within:bg-white"
+                              }`}
+                            >
+                              <span className="font-mono text-[10px] text-[#686E7E]">
+                                GHS
+                              </span>
+                              <input
                                 type="number"
                                 step="0.01"
                                 min={costPrice}
@@ -664,66 +381,67 @@ export default function AgentPricingPage() {
                                   handlePriceChange(
                                     bundle.id,
                                     "subAgentPrice",
-                                    e.target.value,
+                                    e.target.value
                                   )
                                 }
-                                className={`text-base ${
-                                  !subAgentValidation.valid
-                                    ? "border-red-300 focus:border-red-500"
-                                    : ""
-                                }`}
-                                placeholder="Enter sub-agent price"
+                                className="w-18 bg-transparent font-mono text-sm font-medium text-black text-right focus:outline-none tabular-nums"
                               />
-                              {!subAgentValidation.valid && (
-                                <p className="text-xs text-red-600 mt-1">
-                                  {subAgentValidation.message}
-                                </p>
-                              )}
                             </div>
-                          )}
-
-                          {/* Profit Display */}
-                          <div className="pt-2 border-t border-slate-200">
-                            <div className="flex items-center justify-between">
-                              <span className="text-sm font-medium text-slate-700">
-                                Your Profit
+                            {!subAgentVal.valid && (
+                              <span className="text-[10px] text-[#DC2626] mt-1">
+                                {subAgentVal.message}
                               </span>
-                              <span
-                                className={`font-display text-lg font-semibold ${
-                                  profit > 0
-                                    ? "text-action-600"
-                                    : profit < 0
-                                      ? "text-red-600"
-                                      : "text-slate-600"
-                                }`}
-                              >
-                                {profit > 0 ? "+" : ""}
-                                {formatCurrency(profit)}
-                              </span>
-                            </div>
+                            )}
                           </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </Reveal>
-            );
-          })()}
-        </div>
-      )}
+                        </td>
+                      )}
+                      <td
+                        className={`text-right font-mono text-xs font-medium tabular-nums ${
+                          profit > 0
+                            ? "text-[#15803D]"
+                            : profit < 0
+                            ? "text-[#DC2626]"
+                            : "text-[#686E7E]"
+                        }`}
+                      >
+                        {profit > 0 ? "+" : ""}
+                        {formatCurrency(isNaN(profit) ? 0 : profit)}
+                      </td>
+                      <td className="text-center">
+                        {hasError ? (
+                          <Badge variant="danger" size="sm">
+                            Error
+                          </Badge>
+                        ) : isEdited ? (
+                          <Badge variant="warning" size="sm">
+                            Unsaved
+                          </Badge>
+                        ) : (
+                          <Badge variant="success" size="sm">
+                            Active
+                          </Badge>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Reveal>
 
-      {/* Save Button Fixed at Bottom on Mobile */}
+      {/* Mobile Floating Save Bar */}
       {hasChanges && (
-        <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-slate-200 sm:hidden z-10 shadow-lg">
+        <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-[#E4E6EF] sm:hidden z-30">
           <Button
-            className="shimmer-sweep w-full"
-            onClick={() => saveMutation.mutate()}
-            disabled={saveMutation.isPending}
+            className="w-full"
             size="lg"
+            onClick={() => saveMutation.mutate()}
+            isLoading={saveMutation.isPending}
           >
-            <Save className="w-4 h-4 mr-2" />
-            {saveMutation.isPending ? "Saving..." : "Save All Changes"}
+            <Save className="w-4 h-4" />
+            Save all changes
           </Button>
         </div>
       )}
