@@ -9,7 +9,6 @@ import { useLogin } from "../../hooks";
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
-
   const loginMutation = useLogin();
 
   const {
@@ -29,102 +28,106 @@ export default function LoginPage() {
   };
 
   return (
-    <div>
-      <div className="animate-fade-in-up mb-8">
-        <h1 className="text-2xl font-display font-bold text-slate-900">Welcome back</h1>
-        <p className="text-slate-600 mt-2">
-          Sign in to your account to continue selling
+    <div className="space-y-7">
+      <div className="animate-fade-in-up">
+        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[#686E7E] mb-2">
+          Agent and admin portal
         </p>
+        <h1 className="font-display text-3xl sm:text-[34px] font-normal text-black leading-tight">
+          Sign in to your account.
+        </h1>
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        <div className="animate-fade-in-up animation-delay-150">
-          <label className="block text-sm font-semibold text-slate-700 mb-2">
-            Phone Number
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+        <div>
+          <label className="block text-[13px] font-medium text-[#181A20] mb-1.5">
+            Phone number
           </label>
-          <div className="relative group">
-            <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-brand-600 transition-colors" />
+          <div className="relative">
+            <Phone className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#686E7E]" />
             <input
               type="tel"
               placeholder="0241234567"
-              className={`w-full h-12 pl-11 pr-4 rounded-xl border bg-white/50 backdrop-blur-sm text-sm shadow-sm transition-all duration-200
-                focus:outline-none focus:ring-4 focus:ring-brand-500/10 focus:border-brand-500 focus:bg-white
-                hover:border-brand-200
-                ${errors.phone ? "border-red-500 focus:ring-red-500/10 focus:border-red-500" : "border-slate-200"}`}
+              className={`w-full h-12 pl-11 pr-4 rounded-[14px] bg-[#F0F1FA] font-mono text-sm text-black placeholder:text-[#9BA0AE] border transition-colors focus:outline-none focus:bg-white focus:border-black ${
+                errors.phone ? "border-[#DC2626]" : "border-transparent"
+              }`}
               {...register("phone")}
             />
           </div>
           {errors.phone && (
-            <p className="mt-1.5 text-sm text-red-600 flex items-center gap-1"><span className="w-1 h-1 rounded-full bg-red-600"></span>{errors.phone.message}</p>
+            <p className="mt-1.5 text-xs text-[#DC2626]">{errors.phone.message}</p>
           )}
         </div>
 
-        <div className="animate-fade-in-up animation-delay-300">
-          <label className="block text-sm font-semibold text-slate-700 mb-2">
-            Password
-          </label>
-          <div className="relative group">
-            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-brand-600 transition-colors" />
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="block text-[13px] font-medium text-[#181A20]">
+              Password
+            </label>
+            <Link
+              to="/forgot-password"
+              className="text-xs text-[#686E7E] hover:text-black transition-colors"
+            >
+              Forgot password?
+            </Link>
+          </div>
+          <div className="relative">
+            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#686E7E]" />
             <input
-               type={showPassword ? "text" : "password"}
-              placeholder="••••••••"
-              className={`w-full h-12 pl-11 pr-12 rounded-xl border bg-white/50 backdrop-blur-sm text-sm shadow-sm transition-all duration-200
-                focus:outline-none focus:ring-4 focus:ring-brand-500/10 focus:border-brand-500 focus:bg-white
-                hover:border-brand-200
-                ${errors.password ? "border-red-500 focus:ring-red-500/10 focus:border-red-500" : "border-slate-200"}`}
+              type={showPassword ? "text" : "password"}
+              placeholder="Enter your password"
+              className={`w-full h-12 pl-11 pr-11 rounded-[14px] bg-[#F0F1FA] text-sm text-black placeholder:text-[#9BA0AE] border transition-colors focus:outline-none focus:bg-white focus:border-black ${
+                errors.password ? "border-[#DC2626]" : "border-transparent"
+              }`}
               {...register("password")}
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-brand-600 transition-colors"
+              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#686E7E] hover:text-black cursor-pointer"
+              aria-label="Toggle password visibility"
             >
               {showPassword ? (
-                <EyeOff className="h-5 w-5" />
+                <EyeOff className="h-4 w-4" />
               ) : (
-                <Eye className="h-5 w-5" />
+                <Eye className="h-4 w-4" />
               )}
             </button>
           </div>
           {errors.password && (
-            <p className="mt-1.5 text-sm text-red-600 flex items-center gap-1"><span className="w-1 h-1 rounded-full bg-red-600"></span>{errors.password.message}</p>
+            <p className="mt-1.5 text-xs text-[#DC2626]">
+              {errors.password.message}
+            </p>
           )}
         </div>
 
-        <div className="animate-fade-in-up animation-delay-450 flex items-center justify-between pt-2">
-          <label className="flex items-center gap-2.5 cursor-pointer group">
-            <input
-              type="checkbox"
-              className="w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 transition-colors cursor-pointer"
-            />
-            <span className="text-sm text-slate-600 group-hover:text-slate-900 transition-colors">Remember me</span>
-          </label>
-          <Link
-            to="/forgot-password"
-            className="text-sm font-semibold text-brand-600 hover:text-brand-700 transition-colors"
-          >
-            Forgot password?
-          </Link>
-        </div>
+        <label className="flex items-center gap-2.5 cursor-pointer select-none pt-1">
+          <input
+            type="checkbox"
+            className="w-4 h-4 rounded border-[#D1D4E0] accent-black cursor-pointer"
+          />
+          <span className="text-sm text-[#686E7E]">Keep me signed in</span>
+        </label>
 
         <Button
           type="submit"
-          className="shimmer-sweep animate-fade-in-up w-full h-12 text-[15px] hover:-translate-y-0.5"
-          style={{ animationDelay: "600ms" }}
+          variant="primary"
+          size="lg"
+          className="w-full"
           isLoading={loginMutation.isPending}
         >
-          Sign in to Dashboard
+          Sign in
         </Button>
       </form>
 
-      <div className="animate-fade-in-up mt-8 text-center bg-brand-50/50 p-4 rounded-xl border border-brand-100" style={{ animationDelay: "750ms" }}>
-        <p className="text-slate-600 text-sm">
-          Don't have an account?{" "}
+      <div className="pt-4 border-t border-[#E4E6EF] text-center">
+        <p className="text-sm text-[#686E7E]">
+          New to DataGuy?{" "}
           <Link
             to="/register"
-            className="font-medium text-brand-600 hover:text-brand-700"
+            className="font-medium text-black hover:text-[#1A2FFB] transition-colors"
           >
-            Create account
+            Create an agent account
           </Link>
         </p>
       </div>
