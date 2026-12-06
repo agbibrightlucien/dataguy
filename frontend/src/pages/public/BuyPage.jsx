@@ -548,13 +548,6 @@ export default function BuyPage() {
             <LusionPill to="/track" variant="white" className="py-2.5 px-4 sm:px-5">
               Track Order
             </LusionPill>
-            <LusionPill
-              to="/login"
-              variant="charcoal"
-              className="hidden sm:inline-flex py-2.5 px-5"
-            >
-              Agent Login
-            </LusionPill>
           </div>
         </div>
       </header>
@@ -581,16 +574,16 @@ export default function BuyPage() {
         </div>
 
         {/* Two-Column Buy Workspace */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
           {/* Left Column: Network & Bundle Selection */}
-          <div className="lg:col-span-7 xl:col-span-8 space-y-8">
+          <div className="lg:col-span-7 xl:col-span-8 space-y-6">
             {/* Step 1: Network Selector */}
-            <section className="space-y-4">
-              <h2 className="font-display text-2xl sm:text-[28px] font-normal text-black">
+            <section className="space-y-3">
+              <h2 className="font-display text-xl sm:text-2xl font-normal text-black">
                 1. Choose network
               </h2>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {networks.map((network) => {
                   const isActive = networkFilter === network;
                   return (
@@ -603,22 +596,22 @@ export default function BuyPage() {
                           setSelectedBundle(null);
                         }
                       }}
-                      className={`bg-white rounded-[16px] p-4 text-left flex items-center gap-3.5 transition-all duration-200 cursor-pointer lusion-shadow ${
+                      className={`bg-white rounded-[14px] px-3.5 py-3 text-left flex items-center gap-3 transition-all duration-200 cursor-pointer lusion-shadow ${
                         isActive
-                          ? "ring-[1.8px] ring-black"
+                          ? "ring-[1.6px] ring-black"
                           : "hover:bg-[#FAFAFF]"
                       }`}
                     >
                       <CarrierLogo
                         network={network}
                         showLabel={false}
-                        size="lg"
+                        size="md"
                       />
                       <div className="min-w-0">
-                        <div className="font-medium text-sm sm:text-[15px] text-black truncate">
+                        <div className="font-medium text-sm text-black truncate">
                           {getNetworkLabel(network)}
                         </div>
-                        <div className="text-xs text-[#686E7E] truncate">
+                        <div className="text-[11px] text-[#686E7E] truncate">
                           {getNetworkSubtitle(network)}
                         </div>
                       </div>
@@ -628,10 +621,10 @@ export default function BuyPage() {
               </div>
             </section>
 
-            {/* Step 2: Bundles Grid */}
-            <section className="space-y-4">
+            {/* Step 2: Compact Editorial Bundles Grid */}
+            <section className="space-y-3">
               <div className="flex items-center justify-between gap-4">
-                <h2 className="font-display text-2xl sm:text-[28px] font-normal text-black">
+                <h2 className="font-display text-xl sm:text-2xl font-normal text-black">
                   2. Choose data bundle
                 </h2>
                 {networkFilter && (
@@ -643,7 +636,7 @@ export default function BuyPage() {
               </div>
 
               {activeBundles.length > 0 ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
                   {activeBundles.map((bundle) => {
                     const isSelected = selectedBundle?.id === bundle.id;
                     return (
@@ -651,36 +644,48 @@ export default function BuyPage() {
                         key={bundle.id}
                         type="button"
                         onClick={() => setSelectedBundle(bundle)}
-                        className={`rounded-[16px] p-5 text-left transition-all duration-250 cursor-pointer flex flex-col justify-between min-h-[138px] ${
+                        className={`group rounded-[14px] px-3.5 py-3 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between border ${
                           isSelected
-                            ? "bg-black text-white scale-[1.01]"
-                            : "bg-white text-black lusion-shadow hover:-translate-y-0.5"
+                            ? "bg-black text-white border-black shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
+                            : "bg-white text-black border-transparent hover:border-black/15 lusion-shadow hover:-translate-y-0.5"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2 mb-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display text-lg sm:text-[20px] font-medium tracking-[-0.02em] leading-none">
+                            {bundle.volume}
+                          </span>
                           <span
-                            className={`font-mono text-[10px] uppercase tracking-[0.06em] ${
+                            className={`w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                              isSelected
+                                ? "bg-white"
+                                : "border border-[#D5D8E5] group-hover:border-black/40"
+                            }`}
+                          >
+                            {isSelected && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#1A2FFB]" />
+                            )}
+                          </span>
+                        </div>
+
+                        <div
+                          className={`mt-2.5 pt-2 border-t flex items-baseline justify-between gap-1.5 ${
+                            isSelected ? "border-white/15" : "border-[#E4E6EF]"
+                          }`}
+                        >
+                          <span
+                            className={`font-mono text-[13px] font-medium tabular-nums shrink-0 whitespace-nowrap ${
+                              isSelected ? "text-white" : "text-black"
+                            }`}
+                          >
+                            {formatCurrency(bundle.price)}
+                          </span>
+                          <span
+                            className={`font-mono text-[9px] uppercase tracking-[0.04em] truncate ${
                               isSelected ? "text-[#9BA0AE]" : "text-[#686E7E]"
                             }`}
                           >
                             {bundle.validity || "Non-expiry"}
                           </span>
-                          {isSelected && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                          )}
-                        </div>
-
-                        <div>
-                          <div className="font-display text-2xl sm:text-[32px] font-normal leading-none mb-2.5">
-                            {bundle.volume}
-                          </div>
-                          <div
-                            className={`font-mono text-sm font-medium tabular-nums ${
-                              isSelected ? "text-white" : "text-[#181A20]"
-                            }`}
-                          >
-                            {formatCurrency(bundle.price)}
-                          </div>
                         </div>
                       </button>
                     );
