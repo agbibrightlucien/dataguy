@@ -14,6 +14,10 @@ import {
   Package,
   Lock,
   Store,
+  Tag,
+  Gift,
+  Trophy,
+  Clock,
 } from "lucide-react";
 import {
   Card,
@@ -80,6 +84,66 @@ const getNetworkSubtitle = (network) => {
   return "Non-expiry data";
 };
 
+const formatPromoVolume = (mb) => {
+  const num = Number(mb || 0);
+  if (num >= 1000) {
+    const gb = num / 1000;
+    return `${Number.isInteger(gb) ? gb : Number(gb.toFixed(2))}GB`;
+  }
+  return `${Math.round(num)}MB`;
+};
+
+const formatRemainingTime = (endsAt, nowMs) => {
+  const diffMs = new Date(endsAt).getTime() - nowMs;
+  if (diffMs <= 0) return "Ending soon";
+  const totalMinutes = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMinutes / (60 * 24));
+  const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+  const minutes = totalMinutes % 60;
+  if (days > 0) return `Ends in ${days}d ${hours}h`;
+  if (hours > 0) return `Ends in ${hours}h ${minutes}m`;
+  return `Ends in ${Math.max(1, minutes)}m`;
+};
+
+const buildCustomerPromoCopy = (promo) => {
+  if (promo.description) return promo.description;
+  if (promo.type === "PRICE_OVERRIDE") {
+    return "Special promotional prices are active on selected data bundles right now.";
+  }
+
+  const reqs = [];
+  if (promo.minVolumeMb) {
+    reqs.push(`buy ${formatPromoVolume(promo.minVolumeMb)}+`);
+  }
+  if (promo.minSpendGhs) {
+    reqs.push(`spend GHS ${Number(promo.minSpendGhs).toFixed(2)}+`);
+  }
+  if (promo.minOrdersCount) {
+    reqs.push(`place ${promo.minOrdersCount}+ orders`);
+  }
+
+  const prize = promo.rewardBundle
+    ? `${promo.rewardBundle.network} ${promo.rewardBundle.volume} free data`
+    : "a free data reward";
+
+  if (promo.type === "RAFFLE_DRAW") {
+    const winnerText = promo.maxWinners
+      ? `${promo.maxWinners} lucky ${promo.maxWinners === 1 ? "winner" : "winners"}`
+      : "lucky winners";
+    return reqs.length > 0
+      ? `${reqs.join(" and ")} during this period for a chance for ${winnerText} to win ${prize}.`
+      : `Every completed purchase enters you for a chance to win ${prize}.`;
+  }
+
+  if (promo.type === "MILESTONE_REWARD") {
+    return reqs.length > 0
+      ? `Reach ${reqs.join(" and ")} during this period to earn ${prize}.`
+      : `Complete qualifying purchases during this period to earn ${prize}.`;
+  }
+
+  return `Top buyers during this period win ${prize}.`;
+};
+
 export default function BuyPage() {
   const { code } = useParams();
   const [selectedBundle, setSelectedBundle] = useState(null);
@@ -91,7 +155,13 @@ export default function BuyPage() {
   const [paymentPhone, setPaymentPhone] = useState(null);
   const [paymentNetwork, setPaymentNetwork] = useState(null);
   const [pendingTotal, setPendingTotal] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const formRef = useRef(null);
+
+  useEffect(() => {
+    const interval = setInterval(() => setNowMs(Date.now()), 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   const {
     data: sellerData,
@@ -255,6 +325,13 @@ export default function BuyPage() {
   }, [bundlesData]);
 
   const settings = bundlesData?.settings;
+
+  const customerPromotions = useMemo(() => {
+    const list = bundlesData?.activePromotions || [];
+    return list.filter(
+      (p) => p.type === "PRICE_OVERRIDE" || p.targetAudience !== "agent",
+    );
+  }, [bundlesData]);
 
   const networks = useMemo(
     () => [...new Set(bundles.map((b) => b.network))],
@@ -576,6 +653,79 @@ export default function BuyPage() {
           className="mb-6"
         />
 
+        {/* Active Customer Promotions Strip */}
+        {customerPromotions.length > 0 && (
+          <div className="space-y-3 mb-7 animate-fade-in-up">
+            {customerPromotions.map((promo) => {
+              const IconComp =
+                promo.type === "PRICE_OVERRIDE"
+                  ? Tag
+                  : promo.type === "LEADERBOARD_REWARD"
+                    ? Trophy
+                    : Gift;
+              const isPricePromo = promo.type === "PRICE_OVERRIDE";
+              return (
+                <div
+                  key={promo.id}
+                  className={`rounded-[18px] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 lusion-shadow ${
+                    isPricePromo
+                      ? "bg-black text-white"
+                      : "bg-white text-black border border-[#E4E6EF]"
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
+                        isPricePromo
+                          ? "bg-[#1A2FFB] text-white"
+                          : "bg-black text-white"
+                      }`}
+                    >
+                      <IconComp className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`font-mono text-[10px] uppercase tracking-[0.08em] px-2 py-0.5 rounded-full ${
+                            isPricePromo
+                              ? "bg-white/15 text-white"
+                              : "bg-[#F0F1FA] text-black"
+                          }`}
+                        >
+                          {promo.badgeText ||
+                            (isPricePromo ? "Promo Prices Live" : "Giveaway")}
+                        </span>
+                        <span className="font-medium text-sm">
+                          {promo.name}
+                        </span>
+                      </div>
+                      <p
+                        className={`text-xs mt-1 leading-relaxed ${
+                          isPricePromo ? "text-[#C4C8D4]" : "text-[#686E7E]"
+                        }`}
+                      >
+                        {buildCustomerPromoCopy(promo)}
+                      </p>
+                    </div>
+                  </div>
+                  <div
+                    className={`flex items-center gap-1.5 font-mono text-[11px] shrink-0 whitespace-nowrap ${
+                      isPricePromo ? "text-[#C4C8D4]" : "text-[#686E7E]"
+                    }`}
+                  >
+                    <Clock
+                      className={`w-3.5 h-3.5 ${
+                        isPricePromo ? "text-[#1A2FFB]" : "text-black"
+                      }`}
+                    />
+                    <span>{formatRemainingTime(promo.endsAt, nowMs)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Progressive Buy Flow */}
         {!networkFilter ? (
           <section className="max-w-3xl mx-auto py-4 sm:py-8 space-y-5 animate-fade-in-up">
@@ -697,6 +847,10 @@ export default function BuyPage() {
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
                     {activeBundles.map((bundle) => {
                       const isSelected = selectedBundle?.id === bundle.id;
+                      const showStrike =
+                        bundle.isPromo &&
+                        bundle.originalPrice &&
+                        Number(bundle.originalPrice) > Number(bundle.price);
                       return (
                         <button
                           key={bundle.id}
@@ -709,9 +863,22 @@ export default function BuyPage() {
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-display text-lg sm:text-[20px] font-medium tracking-[-0.02em] leading-none">
-                              {bundle.volume}
-                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-display text-lg sm:text-[20px] font-medium tracking-[-0.02em] leading-none">
+                                {bundle.volume}
+                              </span>
+                              {bundle.isPromo && (
+                                <span
+                                  className={`font-mono text-[9px] uppercase tracking-[0.06em] px-1.5 py-0.5 rounded-full shrink-0 ${
+                                    isSelected
+                                      ? "bg-[#1A2FFB] text-white"
+                                      : "bg-black text-white"
+                                  }`}
+                                >
+                                  Promo
+                                </span>
+                              )}
+                            </div>
                             <span
                               className={`w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                                 isSelected
@@ -730,13 +897,26 @@ export default function BuyPage() {
                               isSelected ? "border-white/15" : "border-[#E4E6EF]"
                             }`}
                           >
-                            <span
-                              className={`font-mono text-[13px] font-medium tabular-nums shrink-0 whitespace-nowrap ${
-                                isSelected ? "text-white" : "text-black"
-                              }`}
-                            >
-                              {formatCurrency(bundle.price)}
-                            </span>
+                            <div className="flex items-baseline gap-1.5 flex-wrap">
+                              <span
+                                className={`font-mono text-[13px] font-medium tabular-nums shrink-0 whitespace-nowrap ${
+                                  isSelected ? "text-white" : "text-black"
+                                }`}
+                              >
+                                {formatCurrency(bundle.price)}
+                              </span>
+                              {showStrike && (
+                                <span
+                                  className={`font-mono text-[11px] line-through tabular-nums whitespace-nowrap ${
+                                    isSelected
+                                      ? "text-white/50"
+                                      : "text-[#686E7E]"
+                                  }`}
+                                >
+                                  {formatCurrency(bundle.originalPrice)}
+                                </span>
+                              )}
+                            </div>
                             <span
                               className={`font-mono text-[9px] uppercase tracking-[0.04em] truncate ${
                                 isSelected ? "text-[#9BA0AE]" : "text-[#686E7E]"
@@ -927,10 +1107,18 @@ export default function BuyPage() {
                       </div>
                       <div className="flex justify-between py-2.5 border-b border-[#E4E6EF] text-sm">
                         <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
-                          Bundle price
+                          {selectedBundle.isPromo ? "Promo price" : "Bundle price"}
                         </span>
-                        <span className="font-mono text-black tabular-nums">
-                          {formatCurrency(selectedBundle.price)}
+                        <span className="font-mono text-black tabular-nums flex items-center gap-2">
+                          {selectedBundle.isPromo &&
+                            selectedBundle.originalPrice &&
+                            Number(selectedBundle.originalPrice) >
+                              Number(selectedBundle.price) && (
+                              <span className="text-xs line-through text-[#686E7E]">
+                                {formatCurrency(selectedBundle.originalPrice)}
+                              </span>
+                            )}
+                          <span>{formatCurrency(selectedBundle.price)}</span>
                         </span>
                       </div>
                       <div className="flex justify-between py-2.5 border-b border-[#E4E6EF] text-sm">
