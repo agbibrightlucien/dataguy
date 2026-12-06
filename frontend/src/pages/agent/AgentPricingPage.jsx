@@ -10,6 +10,7 @@ import {
   Reveal,
   CarrierLogo,
   ActivePromoNotice,
+  MaskedHeading,
 } from "../../components/ui";
 import { pricingApi } from "../../api";
 import { formatCurrency } from "../../utils/formatters";
@@ -179,11 +180,16 @@ export default function AgentPricingPage() {
   return (
     <div className="space-y-6 pb-20 sm:pb-6">
       {/* Header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
-            My selling prices
-          </h1>
+          <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#686E7E] mb-1.5">
+            (STOREFRONT PRICING)
+          </p>
+          <MaskedHeading
+            as="h1"
+            lines={["My selling prices"]}
+            className="font-display text-3xl sm:text-[38px] font-normal text-black leading-tight tracking-[-0.03em]"
+          />
           <p className="text-sm text-[#686E7E] mt-1">
             Set your markup on top of base bundle cost. Customers see your selling price on your store link.
           </p>
@@ -226,7 +232,7 @@ export default function AgentPricingPage() {
                   key={net}
                   type="button"
                   onClick={() => setSelectedNetwork(net)}
-                  className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-[14px] bg-white lusion-shadow transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-[14px] bg-white lusion-shadow transition-all cursor-pointer press-scale ${
                     active ? "ring-[1.5px] ring-black" : "opacity-75 hover:opacity-100"
                   }`}
                 >
@@ -277,7 +283,7 @@ export default function AgentPricingPage() {
             description="There are no active data bundles available to price right now."
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div key={activeNetwork} className="overflow-x-auto page-enter">
             <table className="lusion-table">
               <thead>
                 <tr>
