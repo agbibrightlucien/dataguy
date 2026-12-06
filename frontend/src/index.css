@@ -1,90 +1,86 @@
 @import "tailwindcss";
 
 /* ---------------------------------------------------------------------- */
-/* DataGuy design system                                                  */
-/* Brand: deep blue primary + emerald action accent, sky as the gradient  */
-/* companion, warm amber for highlights. Plus Jakarta Sans for headings,  */
-/* Inter for body.                                                        */
+/* DataGuy Design System                                                  */
+/* Inspired by Lusion (monochrome alabaster, white, obsidian, cobalt      */
+/* hover flood) paired with B-Egg hairline precision tables.              */
 /* ---------------------------------------------------------------------- */
 @theme {
   --font-sans:
-    "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     sans-serif;
   --font-display:
-    "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", Roboto, sans-serif;
+    "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+  --font-mono:
+    "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    monospace;
 
-  /* Brand deep blue-black - primary identity color. Deliberately muted and
-     dark (not a vivid "web blue") for a premium, moody fintech feel. */
-  --color-brand-50: #eef2f7;
-  --color-brand-100: #dbe4ee;
-  --color-brand-200: #b3c5dc;
-  --color-brand-300: #85a1c4;
-  --color-brand-400: #5779a6;
-  --color-brand-500: #365783;
-  --color-brand-600: #1e3c66;
-  --color-brand-700: #152c4d;
-  --color-brand-800: #0e1f38;
-  --color-brand-900: #091526;
-  --color-brand-950: #040a16;
+  /* Monochrome architectural brand scale (replaces legacy dark-navy scale) */
+  --color-brand-50: #f0f1fa;
+  --color-brand-100: #e4e6ef;
+  --color-brand-200: #d1d4e0;
+  --color-brand-300: #9ba0ae;
+  --color-brand-400: #686e7e;
+  --color-brand-500: #3d414e;
+  --color-brand-600: #2b2e3a;
+  --color-brand-700: #181a20;
+  --color-brand-800: #101219;
+  --color-brand-900: #0a0b0f;
+  --color-brand-950: #000000;
 
-  /* Action accent - emerald, used for buy/success/money actions */
+  /* Reserved Lusion hover cobalt (used strictly on hover flood & focal states) */
+  --color-lusion-blue: #1a2ffb;
+  --color-lusion-deep: #0016ec;
+  --color-lusion-canvas: #f0f1fa;
+  --color-lusion-muted: #e4e6ef;
+  --color-lusion-charcoal: #2b2e3a;
+  --color-lusion-ink: #000000;
+  --color-lusion-subtle: #686e7e;
+
+  /* Quiet semantic green */
   --color-action-50: #ecfdf5;
   --color-action-100: #d1fae5;
   --color-action-200: #a7f3d0;
   --color-action-300: #6ee7b7;
   --color-action-400: #34d399;
-  --color-action-500: #10b981;
-  --color-action-600: #059669;
-  --color-action-700: #047857;
-  --color-action-800: #065f46;
-  --color-action-900: #064e3b;
+  --color-action-500: #16a34a;
+  --color-action-600: #15803d;
+  --color-action-700: #166534;
+  --color-action-800: #14532d;
+  --color-action-900: #052e16;
 }
 
-/* Custom base styles */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    /* Deep brand blue-black */
-    --primary: 215 55% 26%;
-    --primary-foreground: 0 0% 100%;
-    --primary-hover: 215 58% 19%;
-    --secondary: 214 25% 95%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 214 18% 96%;
-    --muted-foreground: 215 16% 46%;
-    --accent: 160 84% 39%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --success: 160 84% 39%;
-    --success-foreground: 210 40% 98%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 222 47% 11%;
-    --border: 214 18% 89%;
-    --input: 214 18% 89%;
-    --ring: 215 55% 26%;
-    --radius: 0.75rem;
+    --background: #f0f1fa;
+    --foreground: #000000;
+    --surface: #ffffff;
+    --muted-surface: #e4e6ef;
+    --muted-ink: #686e7e;
+    --charcoal: #2b2e3a;
+    --hover-blue: #1a2ffb;
+    --deep-blue: #0016ec;
+    --ease-lusion: cubic-bezier(0.4, 0, 0.1, 1);
+    --ease-flood: cubic-bezier(0.35, 0, 0, 1);
+    --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   * {
-    border-color: hsl(var(--border));
+    border-color: #e4e6ef;
   }
 
   html {
     scroll-behavior: smooth;
     overflow-x: hidden;
     overscroll-behavior-x: none;
+    background-color: #f0f1fa;
+    color: #000000;
   }
 
   body {
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
+    background-color: #f0f1fa;
+    color: #000000;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -95,6 +91,7 @@
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -106,8 +103,6 @@
     }
   }
 
-  /* Prevent iOS Safari from auto-zooming the viewport when a form field is
-     focused — it does this whenever a field's font-size is under 16px. */
   @media (max-width: 639px) {
     input, select, textarea {
       font-size: 16px !important;
@@ -115,143 +110,285 @@
   }
 }
 
-/* Utility classes - text-balance uses modern CSS, gracefully degrades */
+/* ---------------------------------------------------------------------- */
+/* Lusion Elevation, Button Flood, Menu Stagger, and Reveal Primitives    */
+/* ---------------------------------------------------------------------- */
+.lusion-shadow {
+  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.04), 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+.lusion-card {
+  background-color: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.04), 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+/* Signature Lusion Dot-Flood Pill */
+.lusion-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  border-radius: 9999px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: color 0.35s var(--ease-lusion), background-color 0.35s var(--ease-lusion), transform 0.2s var(--ease-lusion);
+}
+
+.lusion-pill:active {
+  transform: scale(0.98);
+}
+
+.lusion-pill-dot {
+  position: relative;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  transition: transform 0.45s var(--ease-flood), background-color 0.25s ease;
+}
+
+.lusion-pill-flood {
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 9999px;
+  background-color: #1a2ffb;
+  transform: scale(0);
+  transition: transform 0.52s var(--ease-flood);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.lusion-pill:hover .lusion-pill-flood {
+  transform: scale(46);
+}
+
+.lusion-pill:hover .lusion-pill-dot {
+  transform: scale(0);
+}
+
+.lusion-pill-arrow {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translate3d(-24px, -50%, 0);
+  opacity: 0;
+  z-index: 2;
+  transition: transform 0.35s var(--ease-lusion), opacity 0.25s var(--ease-lusion);
+  pointer-events: none;
+}
+
+.lusion-pill:hover .lusion-pill-arrow {
+  transform: translate3d(0, -50%, 0);
+  opacity: 1;
+}
+
+.lusion-pill-label {
+  position: relative;
+  z-index: 2;
+  transition: transform 0.35s var(--ease-lusion), color 0.25s var(--ease-lusion);
+}
+
+.lusion-pill:hover .lusion-pill-label {
+  transform: translate3d(8px, 0, 0);
+  color: #ffffff;
+}
+
+/* Charcoal header pill (exact #header-right-talk-btn behavior from lusion.co) */
+.lusion-talk-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  white-space: nowrap;
+  border-radius: 9999px;
+  background-color: #2b2e3a;
+  color: #ffffff;
+  overflow: hidden;
+  transition: background-color 0.4s var(--ease-lusion), color 0.4s var(--ease-lusion);
+}
+
+.lusion-talk-pill:hover {
+  background-color: #0016ec;
+  color: #ffffff;
+}
+
+.lusion-talk-pill .talk-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  transition: transform 0.15s var(--ease-lusion);
+}
+
+.lusion-talk-pill:hover .talk-dot {
+  transform: scale(0);
+}
+
+.lusion-talk-pill .talk-text {
+  transition: transform 0.3s var(--ease-lusion);
+}
+
+.lusion-talk-pill:hover .talk-text {
+  transform: translate3d(10px, 0, 0);
+}
+
+.lusion-talk-pill .talk-arrow {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translate3d(-28px, -50%, 0);
+  opacity: 0;
+  transition: transform 0.3s var(--ease-lusion), opacity 0.25s var(--ease-lusion);
+}
+
+.lusion-talk-pill:hover .talk-arrow {
+  transform: translate3d(0, -50%, 0);
+  opacity: 1;
+}
+
+/* Staggered floating menu card reveal (exact lusion.co menu transition) */
+.lusion-menu-card {
+  transform: translate3d(0, 32px, 0) rotate(-3.5deg);
+  opacity: 0;
+  transition: transform 0.5s var(--ease-lusion), opacity 0.45s var(--ease-lusion);
+  will-change: transform, opacity;
+}
+
+.lusion-menu-open .lusion-menu-card {
+  transform: translate3d(0, 0, 0) rotate(0deg);
+  opacity: 1;
+}
+
+/* Project / Network Editorial Card hover (Lusion image zoom + arrow glide) */
+.lusion-project-card .project-media-img {
+  transition: transform 0.65s var(--ease-enter);
+  will-change: transform;
+}
+
+.lusion-project-card:hover .project-media-img {
+  transform: scale(1.045);
+}
+
+.lusion-project-card .project-arrow {
+  transition: transform 0.35s var(--ease-lusion);
+}
+
+.lusion-project-card:hover .project-arrow {
+  transform: translate3d(6px, 0, 0);
+}
+
+/* Scroll reveal (unmasks cleanly without jitter) */
+.reveal {
+  opacity: 0;
+  transform: translate3d(0, 26px, 0);
+  transition: opacity 0.7s var(--ease-enter), transform 0.7s var(--ease-enter);
+  will-change: opacity, transform;
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.reveal-scale {
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity 0.65s var(--ease-enter), transform 0.65s var(--ease-enter);
+}
+
+.reveal-scale.reveal-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* B-Egg crisp hairline data table */
+.lusion-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.lusion-table thead th {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #686e7e;
+  border-top: 1px solid #e4e6ef;
+  border-bottom: 1px solid #e4e6ef;
+  padding: 12px 14px;
+  white-space: nowrap;
+}
+
+.lusion-table tbody td {
+  border-bottom: 1px solid #e4e6ef;
+  padding: 14px 14px;
+  font-size: 13px;
+  color: #181a20;
+  vertical-align: middle;
+}
+
+.lusion-table tbody tr {
+  transition: background-color 0.18s ease;
+}
+
+.lusion-table tbody tr:hover {
+  background-color: #f8f9fd;
+}
+
+/* Compatibility utilities (clean monochrome, no legacy neon/blobs) */
 @layer utilities {
   .text-balance {
-    text-wrap: balance; /* stylelint-disable-line */
+    text-wrap: balance;
   }
 
   .glass-panel {
-    @apply bg-white/75 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(14,31,56,0.08)];
+    background-color: #ffffff;
+    box-shadow: 0 6px 10px rgba(0, 0, 0, 0.04), 0 2px 4px rgba(0, 0, 0, 0.04);
   }
 
   .glass-panel-dark {
-    @apply bg-brand-950/70 backdrop-blur-2xl border border-white/10 shadow-[0_8px_32px_rgba(4,10,22,0.5)];
+    background-color: #000000;
+    color: #ffffff;
   }
 
-  /* Brand gradient text */
   .text-gradient-brand {
-    @apply bg-clip-text text-transparent bg-gradient-to-r from-brand-600 via-brand-500 to-sky-500;
+    color: #000000;
   }
 
-  /* Animated mesh background - brand blue/emerald glows, slowly drifting */
   .bg-mesh-navy {
-    background-color: #f8fafc;
-    background-image:
-      radial-gradient(at 0% 0%, hsla(215, 55%, 45%, 0.16) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, hsla(160, 84%, 45%, 0.12) 0px, transparent 50%),
-      radial-gradient(at 100% 100%, hsla(199, 89%, 60%, 0.12) 0px, transparent 50%),
-      radial-gradient(at 0% 100%, hsla(38, 92%, 60%, 0.08) 0px, transparent 50%);
-    background-attachment: fixed;
-    background-size: 140% 140%;
-    animation: mesh-drift 18s ease-in-out infinite;
+    background-color: #f0f1fa;
   }
-
-  /* Scroll-reveal states, toggled by the useReveal hook */
-  .reveal {
-    opacity: 0;
-    transform: translateY(24px);
-    transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
-    will-change: opacity, transform;
-  }
-  .reveal-visible {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  .reveal-scale {
-    opacity: 0;
-    transform: scale(0.94);
-    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .reveal-scale.reveal-visible {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  /* Shimmering sweep for primary CTAs */
-  .shimmer-sweep {
-    position: relative;
-    overflow: hidden;
-  }
-  .shimmer-sweep::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.35) 40%, transparent 60%);
-    transform: translateX(-120%);
-  }
-  .shimmer-sweep:hover::after {
-    transform: translateX(120%);
-    transition: transform 0.9s ease;
-  }
-}
-
-/* Custom Keyframes */
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
-
-@keyframes float-slow {
-  0%, 100% { transform: translateY(0) scale(1); }
-  50% { transform: translateY(-15px) scale(1.02); }
-}
-
-@keyframes blob {
-  0% { transform: translate(0px, 0px) scale(1); }
-  33% { transform: translate(30px, -50px) scale(1.1); }
-  66% { transform: translate(-20px, 20px) scale(0.9); }
-  100% { transform: translate(0px, 0px) scale(1); }
-}
-
-@keyframes mesh-drift {
-  0%, 100% { background-position: 0% 0%; }
-  50% { background-position: 100% 100%; }
 }
 
 @keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(30, 60, 102, 0.35); }
-  70% { box-shadow: 0 0 0 10px rgba(30, 60, 102, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(30, 60, 102, 0); }
-}
-
-.animate-float {
-  animation: float 4s ease-in-out infinite;
-}
-
-.animate-float-slow {
-  animation: float-slow 6s ease-in-out infinite;
-}
-
-.animate-blob {
-  animation: blob 7s infinite;
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 .animate-fade-in-up {
-  animation: fade-in-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-pulse-ring {
-  animation: pulse-ring 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation: fade-in-up 0.55s var(--ease-enter) both;
 }
 
 .animation-delay-150 {
-  animation-delay: 150ms;
+  animation-delay: 120ms;
 }
 .animation-delay-300 {
-  animation-delay: 300ms;
+  animation-delay: 220ms;
 }
 .animation-delay-450 {
-  animation-delay: 450ms;
-}
-.animation-delay-2000 {
-  animation-delay: 2s;
-}
-.animation-delay-4000 {
-  animation-delay: 4s;
+  animation-delay: 320ms;
 }
