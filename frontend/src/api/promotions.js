@@ -48,4 +48,7 @@ export const promotionsApi = {
   // Admin: Cancel a pending/failed reward
   cancelReward: (id, rewardId) =>
     apiClient.patch(`/promotions/${id}/rewards/${rewardId}/cancel`),
+
+  // Admin: Manually trigger launch SMS for an active customer promotion
+  sendLaunchSms: (id) => apiClient.post(`/promotions/${id}/send-launch-sms`),
 };
