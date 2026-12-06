@@ -5,6 +5,63 @@ import { logger } from "../utils/logger.js";
 import { Prisma } from "@prisma/client";
 
 /**
+ * Pure Decimal helper to compute seller and parent agent commission amounts.
+ * Enforces a zero floor for both seller and parent agent, and caps parent
+ * commission when a promotion overrides pricePaid below subAgentPrice.
+ */
+export const computeOrderCommissionAmounts = ({
+  sellerType,
+  pricePaid,
+  adminPrice,
+  subAgentPrice = null,
+}) => {
+  const zero = new Prisma.Decimal(0);
+  const paidDec = new Prisma.Decimal(pricePaid.toString());
+  const adminDec = new Prisma.Decimal(adminPrice.toString());
+
+  if (sellerType === "agent") {
+    const rawCommission = paidDec.sub(adminDec);
+    const commission = rawCommission.lt(zero) ? zero : rawCommission;
+    return {
+      commission,
+      rawCommission,
+      parentAgentCommission: null,
+      rawParentCommission: null,
+      effectiveSubAgentPrice: null,
+    };
+  }
+
+  if (sellerType === "sub_agent") {
+    const effectiveSubAgentPrice =
+      subAgentPrice !== null && subAgentPrice !== undefined
+        ? new Prisma.Decimal(subAgentPrice.toString())
+        : adminDec;
+
+    const rawCommission = paidDec.sub(effectiveSubAgentPrice);
+    const commission = rawCommission.lt(zero) ? zero : rawCommission;
+
+    // Cap parent's effective sale price by what the customer actually paid
+    const effectiveParentPrice = paidDec.lt(effectiveSubAgentPrice)
+      ? paidDec
+      : effectiveSubAgentPrice;
+    const rawParentCommission = effectiveParentPrice.sub(adminDec);
+    const parentAgentCommission = rawParentCommission.gt(zero)
+      ? rawParentCommission
+      : null;
+
+    return {
+      commission,
+      rawCommission,
+      parentAgentCommission,
+      rawParentCommission,
+      effectiveSubAgentPrice,
+    };
+  }
+
+  throw new AppError("Invalid seller type", 400);
+};
+
+/**
  * Calculate commission for an order
  * Returns commission for the seller, and optionally parent agent commission for sub-agent orders
  */
@@ -23,15 +80,12 @@ export const calculateCommission = async (order) => {
   const { hubnetCost, adminPrice } = bundle;
   const { sellerId, sellerType, pricePaid } = order;
 
-  let commission;
   let description;
-  let parentAgentCommission = null;
   let parentAgentId = null;
   let parentAgentDescription = null;
+  let subAgentPrice = null;
 
   if (sellerType === "agent") {
-    // Agent commission = customer price - admin price
-    commission = pricePaid - adminPrice;
     description = `Agent commission for order ${order.id}`;
   } else if (sellerType === "sub_agent") {
     // Get the parent agent's sub-agent price
@@ -46,7 +100,7 @@ export const calculateCommission = async (order) => {
       throw new AppError("Sub-agent parent not found", 404);
     }
 
-    // Get agent's sub-agent price for this bundle
+    // Get agent's sub-agent price for this bundle (fallback to adminPrice if missing)
     const agentPrice = await prisma.agentPrice.findUnique({
       where: {
         agentId_bundleId: {
@@ -57,52 +111,70 @@ export const calculateCommission = async (order) => {
     });
 
     if (!agentPrice) {
-      throw new AppError("Agent pricing not found", 404);
-    }
-
-    // Sub-agent commission = customer price - agent's sub-agent price
-    commission = pricePaid - agentPrice.subAgentPrice;
-
-    // Validate sub-agent commission is non-negative
-    if (parseFloat(commission.toString()) < 0) {
-      throw new AppError(
-        "Invalid pricing: customer price is less than sub-agent price",
-        400,
+      logger.warn(
+        "Parent agent pricing not found for sub-agent order, falling back to adminPrice",
+        {
+          orderId: order.id,
+          parentAgentId: seller.parentAgentId,
+          bundleId: order.bundleId,
+        },
       );
+      subAgentPrice = adminPrice;
+    } else {
+      subAgentPrice = agentPrice.subAgentPrice;
     }
 
     description = `Sub-agent commission for order ${order.id}`;
-
-    // Parent agent commission = agent's sub-agent price - admin price
-    parentAgentCommission = agentPrice.subAgentPrice - adminPrice;
-
-    // Validate parent agent commission is non-negative
-    if (parseFloat(parentAgentCommission.toString()) < 0) {
-      logger.warn("Parent agent commission is negative", {
-        orderId: order.id,
-        subAgentPrice: agentPrice.subAgentPrice.toString(),
-        adminPrice: adminPrice.toString(),
-        parentAgentCommission: parentAgentCommission.toString(),
-      });
-      // Set to null so it won't be processed (parent agent gets 0 commission)
-      parentAgentCommission = null;
-    }
-
     parentAgentId = seller.parentAgentId;
     parentAgentDescription = `Parent agent commission from sub-agent order ${order.id}`;
   } else {
     throw new AppError("Invalid seller type", 400);
   }
 
-  // Handle negative commission (e.g. if adminPrice was increased above seller's customerPrice)
-  if (parseFloat(commission.toString()) < 0) {
-    logger.warn("Seller commission is negative due to admin price updates, defaulting to 0", {
-      orderId: order.id,
-      pricePaid: pricePaid.toString(),
-      adminPrice: adminPrice.toString(),
-      calculatedCommission: commission.toString(),
-    });
-    commission = new Prisma.Decimal(0);
+  const {
+    commission,
+    rawCommission,
+    parentAgentCommission,
+    rawParentCommission,
+    effectiveSubAgentPrice,
+  } = computeOrderCommissionAmounts({
+    sellerType,
+    pricePaid,
+    adminPrice,
+    subAgentPrice,
+  });
+
+  if (rawCommission.lt(0)) {
+    logger.warn(
+      "Seller commission was below zero (promotion override or admin price update), clamped to 0",
+      {
+        orderId: order.id,
+        sellerType,
+        promotionId: order.promotionId || null,
+        pricePaid: pricePaid.toString(),
+        adminPrice: adminPrice.toString(),
+        effectiveSubAgentPrice: effectiveSubAgentPrice
+          ? effectiveSubAgentPrice.toString()
+          : null,
+        rawCommission: rawCommission.toString(),
+      },
+    );
+  }
+
+  if (rawParentCommission && rawParentCommission.lt(0)) {
+    logger.warn(
+      "Parent agent commission was below zero (promotion override or admin price update), clamped to 0",
+      {
+        orderId: order.id,
+        promotionId: order.promotionId || null,
+        pricePaid: pricePaid.toString(),
+        adminPrice: adminPrice.toString(),
+        effectiveSubAgentPrice: effectiveSubAgentPrice
+          ? effectiveSubAgentPrice.toString()
+          : null,
+        rawParentCommission: rawParentCommission.toString(),
+      },
+    );
   }
 
   return {
@@ -112,11 +184,11 @@ export const calculateCommission = async (order) => {
     parentAgentId,
     parentAgentDescription,
     breakdown: {
-      pricePaid: pricePaid,
-      hubnetCost: hubnetCost,
-      adminPrice: adminPrice,
+      pricePaid,
+      hubnetCost,
+      adminPrice,
       sellerCommission: commission,
-      parentAgentCommission: parentAgentCommission,
+      parentAgentCommission,
     },
   };
 };

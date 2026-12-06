@@ -24,6 +24,7 @@ import ussdRoutes from "./routes/ussdRoutes.js";
 import trackingRoutes from "./routes/trackingRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import eventRoutes from "./routes/eventRoutes.js";
+import promotionRoutes from "./routes/promotionRoutes.js";
 
 const app = express();
 
@@ -210,6 +211,7 @@ app.use("/api/ussd", ussdRoutes);
 app.use("/api/track", trackingRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/events", eventRoutes);
+app.use("/api/promotions", promotionRoutes);
 
 // Error handling middleware (must be last)
 app.use(errorHandler);

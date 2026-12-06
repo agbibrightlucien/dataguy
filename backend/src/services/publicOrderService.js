@@ -6,6 +6,11 @@ import { initiateMoolrePayment } from "./moolreService.js";
 import { logger } from "../utils/logger.js";
 import { Prisma } from "@prisma/client";
 import { upsertCustomerOnOrderPlacement } from "./customerService.js";
+import {
+  getActivePriceOverridePromotion,
+  getActivePublicPromotions,
+  resolveBundlePromoPrice,
+} from "./promotionService.js";
 
 /**
  * Get seller by payment link code
@@ -97,25 +102,40 @@ export const getBundlesWithSellerPricing = async (sellerCode) => {
     });
   }
 
-  // Map bundles with seller's pricing
+  // Check for active admin promotions
+  const [activePricePromo, activePromotions] = await Promise.all([
+    getActivePriceOverridePromotion(),
+    getActivePublicPromotions(),
+  ]);
+
+  // Map bundles with seller's pricing (overridden by active Admin promo prices when present)
   const bundlesWithPricing = bundles
     .map((bundle) => {
-      let price = pricesMap.get(bundle.id);
-      
+      let regularPrice = pricesMap.get(bundle.id);
+
       // If not set, apply fallbacks:
-      if (!price) {
+      if (!regularPrice) {
         if (seller.role === "agent") {
-          price = bundle.adminPrice;
+          regularPrice = bundle.adminPrice;
         } else if (seller.role === "sub_agent") {
-          price = parentPricesMap.get(bundle.id) || bundle.adminPrice;
+          regularPrice = parentPricesMap.get(bundle.id) || bundle.adminPrice;
         }
       }
+
+      const resolved = resolveBundlePromoPrice(
+        regularPrice,
+        activePricePromo?.priceMap,
+        bundle.id,
+      );
 
       return {
         id: bundle.id,
         network: bundle.network,
         volume: bundle.volume,
-        price: price,
+        price: resolved.price,
+        originalPrice: resolved.originalPrice,
+        isPromo: resolved.isPromo,
+        promotionId: resolved.isPromo ? activePricePromo.promotion.id : null,
         isActive: bundle.isActive,
       };
     })
@@ -142,13 +162,24 @@ export const getBundlesWithSellerPricing = async (sellerCode) => {
     },
     bundles: grouped,
     totalBundles: bundlesWithPricing.length,
+    activePromotions,
+    activePricePromotion: activePricePromo
+      ? {
+          id: activePricePromo.promotion.id,
+          name: activePricePromo.promotion.name,
+          badgeText: activePricePromo.promotion.badgeText,
+          description: activePricePromo.promotion.description,
+          startsAt: activePricePromo.promotion.startsAt,
+          endsAt: activePricePromo.promotion.endsAt,
+        }
+      : null,
     settings: {
       activePaymentProvider: activeProvider,
       moolreFlatFee: settings.moolreFlatFee,
       moolreFeePercentage: settings.moolreFeePercentage,
       paystackFlatFee: settings.paystackFlatFee,
       paystackFeePercentage: settings.paystackFeePercentage,
-    }
+    },
   };
 };
 
@@ -175,8 +206,8 @@ export const createOrderFromLink = async (sellerCode, orderData) => {
     throw new AppError("Bundle is not available", 400);
   }
 
-  // Get pricing based on seller type
-  let pricePaid;
+  // Get normal pricing based on seller type
+  let regularPrice;
 
   if (seller.role === "agent") {
     const agentPrice = await prisma.agentPrice.findUnique({
@@ -188,7 +219,7 @@ export const createOrderFromLink = async (sellerCode, orderData) => {
       },
     });
 
-    pricePaid = agentPrice ? agentPrice.customerPrice : bundle.adminPrice;
+    regularPrice = agentPrice ? agentPrice.customerPrice : bundle.adminPrice;
   } else if (seller.role === "sub_agent") {
     const subAgentPrice = await prisma.subAgentPrice.findUnique({
       where: {
@@ -200,7 +231,7 @@ export const createOrderFromLink = async (sellerCode, orderData) => {
     });
 
     if (subAgentPrice) {
-      pricePaid = subAgentPrice.customerPrice;
+      regularPrice = subAgentPrice.customerPrice;
     } else {
       // Fallback to parent agent's subAgentPrice
       let parentPrice = null;
@@ -215,9 +246,22 @@ export const createOrderFromLink = async (sellerCode, orderData) => {
         });
         parentPrice = parentAgentPrice ? parentAgentPrice.subAgentPrice : null;
       }
-      pricePaid = parentPrice || bundle.adminPrice;
+      regularPrice = parentPrice || bundle.adminPrice;
     }
   }
+
+  // Apply active Admin Price Override promotion if present for this bundle
+  const activePricePromo = await getActivePriceOverridePromotion();
+  const resolvedPrice = resolveBundlePromoPrice(
+    regularPrice,
+    activePricePromo?.priceMap,
+    bundleId,
+  );
+  const pricePaid = resolvedPrice.price;
+  const originalPrice = resolvedPrice.originalPrice;
+  const promotionId = resolvedPrice.isPromo
+    ? activePricePromo.promotion.id
+    : null;
 
   // Check for recent duplicate order (same customer phone + bundle + seller within last 30 seconds)
   const thirtySecondsAgo = new Date(Date.now() - 30 * 1000);
@@ -356,10 +400,12 @@ export const createOrderFromLink = async (sellerCode, orderData) => {
       bundleId,
       sellerId: seller.id,
       sellerType: seller.role,
-      pricePaid, // Original price (what customer sees)
-      transactionFee, 
+      pricePaid, // Effective customer price (promo price if active, else seller price)
+      originalPrice,
+      promotionId,
+      transactionFee,
       status: "pending",
-      paymentProvider: activeProvider
+      paymentProvider: activeProvider,
     },
     include: {
       bundle: true,

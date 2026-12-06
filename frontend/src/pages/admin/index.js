@@ -11,5 +11,6 @@ export { default as AdminPushPage } from "./AdminPushPage";
 export { AdminAnalyticsPage } from "./AdminAnalyticsPage";
 export { default as AdminProfitPage } from "./AdminProfitPage";
 export { default as AdminEventsPage } from "./AdminEventsPage";
+export { default as AdminPromotionsPage } from "./AdminPromotionsPage";
 
 

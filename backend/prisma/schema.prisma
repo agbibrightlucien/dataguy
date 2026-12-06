@@ -29,6 +29,7 @@ model User {
   withdrawals         Withdrawal[]    @relation("UserWithdrawals")
   visitorLogs         VisitorLog[]    @relation("SellerVisitorLogs")
   pushSubscriptions   PushSubscription[]
+  promotionRewards    PromotionReward[]
 
   @@map("users")
 }
@@ -42,9 +43,12 @@ model DataBundle {
   isActive       Boolean         @default(true) @map("is_active")
   createdAt      DateTime        @default(now()) @map("created_at")
   updatedAt      DateTime        @updatedAt @map("updated_at")
-  agentPrices    AgentPrice[]
-  orders         Order[]
-  subAgentPrices SubAgentPrice[]
+  agentPrices           AgentPrice[]
+  orders                Order[]
+  subAgentPrices        SubAgentPrice[]
+  promotionBundlePrices PromotionBundlePrice[]
+  rewardPromotions      Promotion[]            @relation("PromotionRewardBundle")
+  rewardedItems         PromotionReward[]      @relation("RewardedBundle")
 
   @@unique([network, volume])
   @@map("data_bundles")
@@ -118,14 +122,18 @@ model Order {
   transactionFee     Decimal            @default(0) @map("transaction_fee") @db.Decimal(10, 2)
   paymentProvider    String             @default("paystack") @map("payment_provider")
   adminNotified      Boolean            @default(false) @map("admin_notified")
+  promotionId        String?            @map("promotion_id")
+  originalPrice      Decimal?           @map("original_price") @db.Decimal(10, 2)
   bundle             DataBundle         @relation(fields: [bundleId], references: [id])
   seller             User               @relation("SellerOrders", fields: [sellerId], references: [id])
+  promotion          Promotion?         @relation(fields: [promotionId], references: [id], onDelete: SetNull)
   walletTransaction  WalletTransaction?
 
   @@index([customerPhone])
   @@index([sellerId])
   @@index([status])
   @@index([createdAt])
+  @@index([promotionId])
   @@map("orders")
 }
 
@@ -389,5 +397,101 @@ enum RegistrationStatus {
   pending
   confirmed
   failed
+}
+
+enum PromotionType {
+  PRICE_OVERRIDE
+  RAFFLE_DRAW
+  MILESTONE_REWARD
+  LEADERBOARD_REWARD
+}
+
+enum PromotionRewardType {
+  DATA_BUNDLE
+  WALLET_CREDIT
+}
+
+enum PromotionRewardStatus {
+  PENDING
+  PROCESSING
+  FULFILLED
+  FAILED
+  CANCELLED
+}
+
+model Promotion {
+  id                   String                 @id @default(uuid())
+  name                 String
+  description          String?                @db.Text
+  badgeText            String?                @map("badge_text")
+  type                 PromotionType
+  isActive             Boolean                @default(false) @map("is_active")
+  startsAt             DateTime               @map("starts_at")
+  endsAt               DateTime               @map("ends_at")
+  applyToUssd          Boolean                @default(true) @map("apply_to_ussd")
+
+  targetAudience       String                 @default("customer") @map("target_audience")
+  qualifyingNetwork    Network?               @map("qualifying_network")
+  minVolumeMb          Int?                   @map("min_volume_mb")
+  minSpendGhs          Decimal?               @map("min_spend_ghs") @db.Decimal(10, 2)
+  minOrdersCount       Int?                   @map("min_orders_count")
+  allowMultipleEntries Boolean                @default(false) @map("allow_multiple_entries")
+
+  maxWinners           Int?                   @map("max_winners")
+  rewardType           PromotionRewardType?   @map("reward_type")
+  rewardBundleId       String?                @map("reward_bundle_id")
+  rewardAmountGhs      Decimal?               @map("reward_amount_ghs") @db.Decimal(10, 2)
+
+  createdBy            String?                @map("created_by")
+  createdAt            DateTime               @default(now()) @map("created_at")
+  updatedAt            DateTime               @updatedAt @map("updated_at")
+
+  priceOverrides       PromotionBundlePrice[]
+  rewards              PromotionReward[]
+  orders               Order[]
+  rewardBundle         DataBundle?            @relation("PromotionRewardBundle", fields: [rewardBundleId], references: [id], onDelete: SetNull)
+
+  @@index([type, isActive, startsAt, endsAt])
+  @@map("promotions")
+}
+
+model PromotionBundlePrice {
+  id          String     @id @default(uuid())
+  promotionId String     @map("promotion_id")
+  bundleId    String     @map("bundle_id")
+  promoPrice  Decimal    @map("promo_price") @db.Decimal(10, 2)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  promotion   Promotion  @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  bundle      DataBundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+
+  @@unique([promotionId, bundleId])
+  @@map("promotion_bundle_prices")
+}
+
+model PromotionReward {
+  id               String                @id @default(uuid())
+  promotionId      String                @map("promotion_id")
+  recipientPhone   String?               @map("recipient_phone")
+  recipientName    String?               @map("recipient_name")
+  userId           String?               @map("user_id")
+  qualifyingValue  String?               @map("qualifying_value")
+  rewardType       PromotionRewardType   @map("reward_type")
+  rewardBundleId   String?               @map("reward_bundle_id")
+  rewardAmountGhs  Decimal?              @map("reward_amount_ghs") @db.Decimal(10, 2)
+  status           PromotionRewardStatus @default(PENDING)
+  providerRef      String?               @unique @map("provider_ref")
+  providerResponse String?               @db.Text @map("provider_response")
+  notifiedAt       DateTime?             @map("notified_at")
+  fulfilledAt      DateTime?             @map("fulfilled_at")
+  createdAt        DateTime              @default(now()) @map("created_at")
+
+  promotion        Promotion             @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  rewardBundle     DataBundle?           @relation("RewardedBundle", fields: [rewardBundleId], references: [id], onDelete: SetNull)
+  user             User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([promotionId, status])
+  @@map("promotion_rewards")
 }
 

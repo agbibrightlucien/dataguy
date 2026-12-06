@@ -52,6 +52,7 @@ import {
   AdminAnalyticsPage,
   AdminProfitPage,
   AdminEventsPage,
+  AdminPromotionsPage,
 } from "./pages/admin";
 
 function App() {
@@ -108,6 +109,7 @@ function App() {
             <Route path="/admin/users" element={<AdminUsersPage />} />
             <Route path="/admin/orders" element={<AdminOrdersPage />} />
             <Route path="/admin/bundles" element={<AdminBundlesPage />} />
+            <Route path="/admin/promotions" element={<AdminPromotionsPage />} />
             <Route path="/admin/customers" element={<AdminCustomersPage />} />
             <Route
               path="/admin/withdrawals"

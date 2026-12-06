@@ -14,6 +14,7 @@ import {
   Reveal,
   LusionPill,
   CarrierLogo,
+  ActivePromoNotice,
 } from "../../components/ui";
 import { useAuthStore } from "../../stores";
 import { useOrders, useOrderStats, useWallet, useCountUp } from "../../hooks";
@@ -108,6 +109,9 @@ export default function DashboardPage() {
           </LusionPill>
         </div>
       </div>
+
+      {/* Active Admin Promotion Notice */}
+      <ActivePromoNotice />
 
       {/* Onboarding Guide for New Sellers */}
       {!statsLoading && stats.totalOrders === 0 && (
