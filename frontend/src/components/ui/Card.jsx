@@ -5,10 +5,7 @@ const Card = forwardRef(({ children, className, ...props }, ref) => {
   return (
     <div
       ref={ref}
-      className={cn(
-        "rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/50",
-        className,
-      )}
+      className={cn("rounded-[20px] bg-white lusion-shadow", className)}
       {...props}
     >
       {children}
@@ -22,7 +19,7 @@ export default Card;
 
 export function CardHeader({ children, className, ...props }) {
   return (
-    <div className={cn("flex flex-col space-y-1.5 p-6", className)} {...props}>
+    <div className={cn("flex flex-col space-y-1 p-6 pb-4", className)} {...props}>
       {children}
     </div>
   );
@@ -32,8 +29,8 @@ export function CardTitle({ children, className, ...props }) {
   return (
     <h3
       className={cn(
-        "font-display text-lg font-semibold leading-none tracking-tight text-slate-900",
-        className,
+        "font-display text-xl font-normal leading-tight tracking-tight text-black",
+        className
       )}
       {...props}
     >
@@ -44,7 +41,7 @@ export function CardTitle({ children, className, ...props }) {
 
 export function CardDescription({ children, className, ...props }) {
   return (
-    <p className={cn("text-sm text-slate-500", className)} {...props}>
+    <p className={cn("text-sm text-[#686E7E]", className)} {...props}>
       {children}
     </p>
   );
@@ -52,7 +49,7 @@ export function CardDescription({ children, className, ...props }) {
 
 export function CardContent({ children, className, ...props }) {
   return (
-    <div className={cn("p-6 pt-0", className)} {...props}>
+    <div className={cn("p-6 pt-2", className)} {...props}>
       {children}
     </div>
   );
