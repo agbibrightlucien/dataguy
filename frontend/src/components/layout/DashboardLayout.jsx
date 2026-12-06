@@ -30,6 +30,7 @@ import {
   Copy,
   Check,
   TrendingUp,
+  Gift,
 } from "lucide-react";
 import { useAuthStore } from "../../stores";
 import { useLogout } from "../../hooks";
@@ -58,6 +59,7 @@ const adminNavItems = [
   { to: "/admin", icon: LayoutDashboard, label: "Overview", end: true },
   { to: "/admin/orders", icon: ShoppingCart, label: "Orders" },
   { to: "/admin/bundles", icon: Package, label: "Bundles" },
+  { to: "/admin/promotions", icon: Gift, label: "Promotions" },
   { to: "/admin/users", icon: Users, label: "Users and Wallets" },
   { to: "/admin/customers", icon: User, label: "Customers" },
   { to: "/admin/withdrawals", icon: ArrowDownToLine, label: "Withdrawals" },
