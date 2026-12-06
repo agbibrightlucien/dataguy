@@ -88,6 +88,27 @@ export const paymentRateLimiter = createRateLimiter({
 });
 
 /**
+ * High-throughput rate limiter for provider server-to-server webhooks
+ * Avoids dropping legitimate delivery callbacks during traffic spikes
+ * 600 requests per 15 minutes per IP
+ */
+export const webhookRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 600, // 600 callbacks per window
+  message: "Too many webhook requests. Please try again later.",
+});
+
+/**
+ * Rate limiter for public MTN number verification during checkout
+ * 30 requests per 15 minutes per IP
+ */
+export const mtnVerificationRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30, // 30 checks per window
+  message: "Too many verification requests. Please try again shortly.",
+});
+
+/**
  * Very strict rate limiter for admin endpoints
  * 30 requests per 15 minutes per IP
  */
