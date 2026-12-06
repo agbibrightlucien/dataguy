@@ -8,7 +8,6 @@ const requiredEnvVars = [
   "JWT_SECRET",
   "PAYSTACK_SECRET_KEY",
   "HUBNET_API_KEY",
-  "HUBNET_BASE_URL",
 ];
 
 /**
