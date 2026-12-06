@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Send, Users, UserCheck, Bell, MessageSquare, ListFilter, Globe } from "lucide-react";
+import {
+  Send,
+  Users,
+  UserCheck,
+  Bell,
+  ListFilter,
+  Globe,
+} from "lucide-react";
 import { Card, Button, Input, Reveal } from "../../components/ui";
 import { adminApi } from "../../api";
 import toast from "react-hot-toast";
@@ -19,7 +26,7 @@ export default function AdminPushPage() {
     onSuccess: (res) => {
       const stats = res?.data || {};
       toast.success(
-        `Push notification broadcast initiated! Successfully sent to ${stats.successCount || 0} browser(s).`
+        `Push notification sent to ${stats.successCount || 0} browser(s).`
       );
       setTitle("");
       setBody("");
@@ -59,31 +66,33 @@ export default function AdminPushPage() {
 
   return (
     <div className="space-y-6">
-      <div className="animate-fade-in-up">
-        <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+      <div>
+        <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#686E7E]">
+          Communications
+        </p>
+        <h1 className="text-3xl font-normal tracking-[-0.03em] text-black mt-1">
           Push Notifications
         </h1>
-        <p className="text-slate-500">
-          Send native web push alerts directly to your customers' and agents' devices.
+        <p className="text-sm text-[#686E7E] mt-1">
+          Send web push alerts to subscribed customer and agent devices.
         </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <Reveal className="md:col-span-2">
-          <Card className="p-6 rounded-2xl">
+          <Card className="p-6">
             <form onSubmit={handleSubmit} className="space-y-6">
-              {/* Target Selection */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-[11px] font-mono uppercase tracking-[0.08em] text-[#686E7E] mb-3">
                   Select Recipients
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                   {[
                     { id: "all_agents", label: "All Agents", icon: Users },
                     { id: "active_agents", label: "Active Agents", icon: UserCheck },
                     { id: "all_customers", label: "All Customers", icon: Users },
-                    { id: "both", label: "Everyone (Both)", icon: Globe },
-                    { id: "order_status", label: "By Order Status", icon: ListFilter },
+                    { id: "both", label: "Everyone", icon: Globe },
+                    { id: "order_status", label: "By Status", icon: ListFilter },
                   ].map((option) => {
                     const Icon = option.icon;
                     const isActive = target === option.id;
@@ -92,34 +101,41 @@ export default function AdminPushPage() {
                         key={option.id}
                         type="button"
                         onClick={() => setTarget(option.id)}
-                        className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all ${
+                        className={`flex flex-col items-center justify-center p-3.5 rounded-[14px] transition-all ${
                           isActive
-                            ? "border-brand-600 bg-brand-50/50 text-brand-700"
-                            : "border-slate-200 bg-white hover:border-brand-200 hover:bg-slate-50 text-slate-600"
+                            ? "bg-black text-white"
+                            : "bg-[#F0F1FA] text-[#2B2E3A] hover:bg-[#E4E6EF]"
                         }`}
                       >
-                        <Icon className={`w-6 h-6 mb-2 ${isActive ? "text-brand-600" : "text-slate-400"}`} />
-                        <span className="text-xs font-semibold text-center">{option.label}</span>
+                        <Icon
+                          className={`w-4 h-4 mb-2 ${
+                            isActive ? "text-white" : "text-[#686E7E]"
+                          }`}
+                        />
+                        <span className="text-[11px] font-medium text-center leading-tight">
+                          {option.label}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Order Status Inputs */}
               {target === "order_status" && (
-                <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-4">
+                <div className="space-y-4">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Select Order Status
+                    <label className="block text-[11px] font-mono uppercase tracking-[0.08em] text-[#686E7E] mb-1.5">
+                      Order Status
                     </label>
                     <select
                       value={orderStatus}
                       onChange={(e) => setOrderStatus(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 p-2.5 shadow-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500 sm:text-sm"
+                      className="w-full h-11 rounded-[12px] bg-[#F0F1FA] px-3.5 text-sm text-black focus:outline-none focus:ring-2 focus:ring-black/15"
                       required
                     >
-                      <option value="" disabled>Select a status</option>
+                      <option value="" disabled>
+                        Select a status
+                      </option>
                       <option value="pending">Pending</option>
                       <option value="processing">Processing</option>
                       <option value="completed">Completed</option>
@@ -144,53 +160,53 @@ export default function AdminPushPage() {
                 </div>
               )}
 
-              {/* Title & Click URL */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input
                   label="Notification Title"
-                  placeholder="e.g. System Maintenance"
+                  placeholder="Example: System Update"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   required
                 />
                 <Input
-                  label="Click Redirect URL (Optional)"
-                  placeholder="e.g. /dashboard or /orders"
+                  label="Click URL (Optional)"
+                  placeholder="Example: /dashboard or /orders"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                 />
               </div>
 
-              {/* Message Body */}
               <div>
-                <label htmlFor="body" className="block text-sm font-medium text-slate-700 mb-1">
-                  Notification Body Message
+                <label
+                  htmlFor="body"
+                  className="block text-[11px] font-mono uppercase tracking-[0.08em] text-[#686E7E] mb-1.5"
+                >
+                  Notification Body
                 </label>
                 <textarea
                   id="body"
-                  className="w-full h-28 rounded-xl border border-slate-300 p-3 shadow-sm focus:border-brand-500 focus:ring-1 focus:ring-brand-500 sm:text-sm transition-shadow resize-none"
-                  placeholder="Type notification description details here..."
+                  className="w-full h-28 rounded-[12px] bg-[#F0F1FA] p-3.5 text-sm text-black placeholder:text-[#686E7E] focus:outline-none focus:ring-2 focus:ring-black/15 resize-none"
+                  placeholder="Write your push notification text..."
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
                   required
                 />
               </div>
 
-              {/* Submit Button */}
-              <div className="flex justify-end pt-2 border-t border-slate-100">
+              <div className="flex justify-end pt-3 border-t border-[#E4E6EF]">
                 <Button
                   type="submit"
                   disabled={sendPushMutation.isPending}
-                  className="shimmer-sweep w-full sm:w-auto flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto"
                 >
                   {sendPushMutation.isPending ? (
                     <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <div className="w-4 h-4 mr-2 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       Broadcasting...
                     </>
                   ) : (
                     <>
-                      <Send className="w-4 h-4" />
+                      <Send className="w-4 h-4 mr-2" />
                       Send Push Alert
                     </>
                   )}
@@ -200,25 +216,30 @@ export default function AdminPushPage() {
           </Card>
         </Reveal>
 
-        {/* Info Sidebar */}
-        <Reveal delay={120}>
-          <Card className="p-6 bg-brand-50/60 border-none shadow-inner space-y-4 rounded-2xl">
-            <h3 className="font-display font-semibold text-slate-900 flex items-center gap-2">
-              <Bell className="w-5 h-5 text-brand-600" />
-              Browser Push Info
+        <Reveal delay={80}>
+          <Card className="p-6 bg-black text-white">
+            <h3 className="text-xs font-mono uppercase tracking-[0.12em] text-[#A0A5B5] mb-4 flex items-center gap-2">
+              <Bell className="w-4 h-4 text-white" />
+              Push Notes
             </h3>
-            <ul className="text-sm text-slate-600 space-y-3">
+            <ul className="text-sm text-[#D6D9E4] space-y-4 leading-relaxed">
               <li>
-                <span className="font-medium text-slate-900 block">Deliverability:</span>
-                Push alerts are delivered directly to the operating system notification tray, even if the user does not have the website currently open.
+                <span className="text-xs font-mono uppercase text-white block mb-0.5">
+                  Deliverability
+                </span>
+                Push alerts appear in the device notification tray even when the tab is closed.
               </li>
               <li>
-                <span className="font-medium text-slate-900 block">Permissions Required:</span>
-                Users must have accepted the browser alert request popup. If permission is blocked, notifications cannot be delivered.
+                <span className="text-xs font-mono uppercase text-white block mb-0.5">
+                  Permissions
+                </span>
+                Only browsers that accepted notification permission receive alerts.
               </li>
               <li>
-                <span className="font-medium text-slate-900 block">Automatic Cleanup:</span>
-                Stale, expired, or revoked subscription channels are automatically purged from the database upon failed deliveries.
+                <span className="text-xs font-mono uppercase text-white block mb-0.5">
+                  Cleanup
+                </span>
+                Expired or revoked device subscriptions are removed automatically on failed delivery.
               </li>
             </ul>
           </Card>
