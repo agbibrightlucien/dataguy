@@ -40,4 +40,11 @@ export const paymentsApi = {
    */
   validateRecipientName: (data) =>
     apiClient.post(`/payments/moolre/validate-name`, data),
+
+  /**
+   * Verify whether an MTN number is a verified eTopup beneficiary via Hubnet (Public)
+   * @param {string} number - Ghana phone number
+   */
+  verifyMtnNumber: (number) =>
+    apiClient.get(`/hubnet/verify-mtn`, { params: { number } }),
 };
