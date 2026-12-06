@@ -18,7 +18,6 @@ import {
   Button,
   Spinner,
   Reveal,
-  AddToHomeScreenPrompt,
 } from "../../components/ui";
 import { authApi } from "../../api";
 import { useAuthStore } from "../../stores";
@@ -129,26 +128,6 @@ export default function SettingsPage() {
       </div>
 
       <div className="grid gap-6">
-        <AddToHomeScreenPrompt
-          storageKey={isAdmin() ? "settings_admin" : "settings_agent"}
-          startPath={isAdmin() ? "/admin" : "/dashboard"}
-          appName={
-            isAdmin()
-              ? "DataGuy Admin"
-              : user?.shopName
-              ? `${user.shopName} Portal`
-              : "DataGuy Portal"
-          }
-          shortName={isAdmin() ? "DG Admin" : "DataGuy"}
-          title={
-            isAdmin()
-              ? "Install Admin Portal on Home Screen"
-              : "Install Agent Dashboard on Home Screen"
-          }
-          description="Required for push notifications on iPhone, and gives one-tap access on Android and desktop."
-          allowDismiss={false}
-        />
-
         <Reveal as={Card}>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg font-medium">
