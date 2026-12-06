@@ -104,7 +104,8 @@ export const updateDynamicManifest = ({
   const origin = window.location.origin;
   const cleanPath = startPath.startsWith("/") ? startPath : `/${startPath}`;
   const absoluteStartUrl = `${origin}${cleanPath}`;
-  const absoluteIconUrl = `${origin}/favicon.png`;
+  const absoluteIcon192 = `${origin}/icon-192.png`;
+  const absoluteIcon512 = `${origin}/icon-512.png`;
   const trimmedShortName = String(shortName || name || "DataGuy")
     .trim()
     .slice(0, 16);
@@ -117,20 +118,32 @@ export const updateDynamicManifest = ({
     start_url: absoluteStartUrl,
     scope: `${origin}/`,
     display: "standalone",
-    background_color: "#F0F1FA",
+    background_color: "#0B0C10",
     theme_color: "#F0F1FA",
     icons: [
       {
-        src: absoluteIconUrl,
+        src: absoluteIcon192,
         sizes: "192x192",
         type: "image/png",
         purpose: "any",
       },
       {
-        src: absoluteIconUrl,
+        src: absoluteIcon192,
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "maskable",
+      },
+      {
+        src: absoluteIcon512,
         sizes: "512x512",
         type: "image/png",
         purpose: "any",
+      },
+      {
+        src: absoluteIcon512,
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
   };
