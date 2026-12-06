@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  ArrowDownToLine,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  CheckCircle,
-  XCircle,
-  Filter,
-} from "lucide-react";
-import { Card, Badge, Button, Modal, EmptyState, SkeletonTable, Reveal } from "../../components/ui";
+  Card,
+  Badge,
+  Button,
+  Modal,
+  EmptyState,
+  SkeletonTable,
+  Reveal,
+} from "../../components/ui";
 import { adminApi } from "../../api";
 import { formatCurrency, formatDate } from "../../utils/formatters";
 import { getErrorMessage } from "../../utils/helpers";
@@ -20,9 +20,9 @@ export default function AdminWithdrawalsPage() {
   const [page, setPage] = useState(1);
   const [selectedWithdrawal, setSelectedWithdrawal] = useState(null);
   const [showModal, setShowModal] = useState(false);
-  const [actionType, setActionType] = useState(null); // 'approve', 'reject', or 'complete'
+  const [actionType, setActionType] = useState(null);
   const [rejectionReason, setRejectionReason] = useState("");
-  const [useManualMode, setUseManualMode] = useState(true); // Default to manual mode since Paystack payout not available
+  const [useManualMode, setUseManualMode] = useState(true);
   const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -40,8 +40,8 @@ export default function AdminWithdrawalsPage() {
     onSuccess: (_, variables) => {
       toast.success(
         variables.manual
-          ? "Withdrawal approved for manual processing"
-          : "Withdrawal approved and transfer initiated",
+          ? "Withdrawal approved for manual payout."
+          : "Withdrawal approved and transfer started."
       );
       queryClient.invalidateQueries({ queryKey: ["admin", "withdrawals"] });
       setShowModal(false);
@@ -49,10 +49,7 @@ export default function AdminWithdrawalsPage() {
     },
     onError: (error) => {
       toast.error(
-        getErrorMessage(
-          error,
-          "Unable to approve withdrawal. Please try again.",
-        ),
+        getErrorMessage(error, "Unable to approve withdrawal. Try again.")
       );
     },
   });
@@ -60,17 +57,14 @@ export default function AdminWithdrawalsPage() {
   const completeMutation = useMutation({
     mutationFn: (id) => adminApi.completeWithdrawal(id),
     onSuccess: () => {
-      toast.success("Withdrawal marked as completed");
+      toast.success("Withdrawal marked as paid.");
       queryClient.invalidateQueries({ queryKey: ["admin", "withdrawals"] });
       setShowModal(false);
       setSelectedWithdrawal(null);
     },
     onError: (error) => {
       toast.error(
-        getErrorMessage(
-          error,
-          "Unable to mark withdrawal as complete. Please try again.",
-        ),
+        getErrorMessage(error, "Unable to mark withdrawal complete.")
       );
     },
   });
@@ -78,24 +72,17 @@ export default function AdminWithdrawalsPage() {
   const rejectMutation = useMutation({
     mutationFn: ({ id, reason }) => adminApi.rejectWithdrawal(id, reason),
     onSuccess: () => {
-      toast.success("Withdrawal rejected");
+      toast.success("Withdrawal rejected and funds returned.");
       queryClient.invalidateQueries({ queryKey: ["admin", "withdrawals"] });
       setShowModal(false);
       setSelectedWithdrawal(null);
       setRejectionReason("");
     },
     onError: (error) => {
-      toast.error(
-        getErrorMessage(
-          error,
-          "Unable to reject withdrawal. Please try again.",
-        ),
-      );
+      toast.error(getErrorMessage(error, "Unable to reject withdrawal."));
     },
   });
 
-  // Backend returns { success, data: withdrawals[], pagination }
-  // API client returns response.data directly
   const withdrawals = data?.data || [];
   const pagination = data?.pagination || {
     page: 1,
@@ -104,55 +91,40 @@ export default function AdminWithdrawalsPage() {
   };
 
   const getStatusBadge = (status) => {
-    switch (status) {
-      case "completed":
-        return <Badge variant="success">Completed</Badge>;
-      case "rejected":
-        return <Badge variant="danger">Rejected</Badge>;
-      case "pending":
-        return <Badge variant="warning">Pending</Badge>;
-      case "processing":
-        return <Badge variant="primary">Processing</Badge>;
-      default:
-        return <Badge>{status}</Badge>;
-    }
+    if (status === "completed")
+      return (
+        <Badge variant="success" size="sm">
+          Paid
+        </Badge>
+      );
+    if (status === "rejected" || status === "failed")
+      return (
+        <Badge variant="danger" size="sm">
+          Rejected
+        </Badge>
+      );
+    if (status === "processing")
+      return (
+        <Badge variant="warning" size="sm">
+          Processing
+        </Badge>
+      );
+    return (
+      <Badge variant="warning" size="sm">
+        Pending
+      </Badge>
+    );
   };
 
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case "completed":
-        return <CheckCircle className="w-4 h-4 text-action-500" />;
-      case "rejected":
-        return <XCircle className="w-4 h-4 text-red-500" />;
-      case "pending":
-        return <Clock className="w-4 h-4 text-amber-500" />;
-      default:
-        return <Clock className="w-4 h-4 text-slate-400" />;
-    }
-  };
-
-  const handleApprove = (withdrawal) => {
+  const openAction = (withdrawal, type) => {
     setSelectedWithdrawal(withdrawal);
-    setActionType("approve");
-    setShowModal(true);
-  };
-
-  const handleReject = (withdrawal) => {
-    setSelectedWithdrawal(withdrawal);
-    setActionType("reject");
+    setActionType(type);
     setRejectionReason("");
-    setShowModal(true);
-  };
-
-  const handleComplete = (withdrawal) => {
-    setSelectedWithdrawal(withdrawal);
-    setActionType("complete");
     setShowModal(true);
   };
 
   const confirmAction = () => {
     if (!selectedWithdrawal) return;
-
     if (actionType === "approve") {
       approveMutation.mutate({
         id: selectedWithdrawal.id,
@@ -170,269 +142,179 @@ export default function AdminWithdrawalsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">Withdrawals</h1>
-          <p className="text-slate-600 mt-1">
-            Manage and process agent withdrawal requests
+          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
+            Withdrawals
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Approve pending Mobile Money payout requests or mark manual transfers paid.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-sm text-slate-500">
-          <ArrowDownToLine className="w-4 h-4" />
-          {pagination.total} total withdrawals
-        </div>
+        <span className="font-mono text-xs text-[#686E7E]">
+          {pagination.total} total requests
+        </span>
       </div>
 
-      {/* Filters */}
-      <Card className="p-4 rounded-2xl animate-fade-in-up animation-delay-150">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-slate-400" />
-            <span className="text-sm text-slate-600">Status:</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {["pending", "processing", "completed", "rejected", ""].map(
-              (status) => (
-                <Button
-                  key={status || "all"}
-                  variant={statusFilter === status ? "primary" : "outline"}
-                  size="sm"
-                  onClick={() => {
-                    setStatusFilter(status);
-                    setPage(1);
-                  }}
-                >
-                  {status === ""
-                    ? "All"
-                    : status.charAt(0).toUpperCase() + status.slice(1)}
-                </Button>
-              ),
-            )}
-          </div>
-        </div>
-      </Card>
+      {/* Status Filter Pills */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { label: "Pending", value: "pending" },
+          { label: "Processing", value: "processing" },
+          { label: "Paid", value: "completed" },
+          { label: "Rejected", value: "rejected" },
+          { label: "All", value: "" },
+        ].map((item) => (
+          <button
+            key={item.value || "all"}
+            type="button"
+            onClick={() => {
+              setStatusFilter(item.value);
+              setPage(1);
+            }}
+            className={`px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+              statusFilter === item.value
+                ? "bg-black text-white"
+                : "bg-white text-black lusion-shadow hover:bg-[#E4E6EF]"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
 
-      {/* Withdrawals Table */}
-      <Reveal>
-      <Card className="overflow-hidden rounded-2xl">
+      {/* Pixel-Aligned Withdrawals Table */}
+      <Reveal as={Card} className="p-6">
         {isLoading ? (
-          <div className="p-6">
-            <SkeletonTable rows={5} columns={6} />
-          </div>
+          <SkeletonTable rows={5} columns={7} />
         ) : withdrawals.length === 0 ? (
           <EmptyState
             icon="empty"
             title="No withdrawals found"
-            description="There are currently no withdrawal requests matching your filters."
+            description="No payout requests match this status filter."
           />
         ) : (
           <>
-            {/* Desktop table */}
-            <div className="hidden lg:block overflow-x-auto">
-              <table className="w-full text-left text-sm whitespace-nowrap">
-                <thead className="bg-brand-50/60 text-slate-500 border-b border-slate-200">
+            <div className="overflow-x-auto">
+              <table className="lusion-table">
+                <thead>
                   <tr>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">User</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Requested</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Charges</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Net Payout</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Account Details</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Status</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Date</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs text-right">Actions</th>
+                    <th className="text-left">Agent</th>
+                    <th className="text-left">MoMo Account</th>
+                    <th className="text-right">Requested</th>
+                    <th className="text-right">Fee</th>
+                    <th className="text-right">Net Payout</th>
+                    <th className="text-center">Status</th>
+                    <th className="text-right">Date</th>
+                    <th className="text-right">Decision</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {withdrawals.map((withdrawal) => (
-                    <tr
-                      key={withdrawal.id}
-                      className="border-b border-slate-50 hover:bg-brand-50/50 transition-colors"
-                    >
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-gradient-to-tr from-brand-600 to-brand-400 rounded-full flex items-center justify-center">
-                            <span className="text-sm font-medium text-white">
-                              {withdrawal.user?.name?.charAt(0)?.toUpperCase()}
+                <tbody>
+                  {withdrawals.map((w) => {
+                    const net =
+                      parseFloat(w.amount || 0) - parseFloat(w.fee || 0);
+                    return (
+                      <tr key={w.id}>
+                        <td>
+                          <div className="font-medium text-black">
+                            {w.user?.name}
+                          </div>
+                          <div className="font-mono text-[11px] text-[#686E7E]">
+                            {w.user?.phone}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="text-[#181A20]">{w.accountName}</div>
+                          <div className="font-mono text-[11px] text-[#686E7E]">
+                            {w.provider || w.mobileNetwork} {w.accountNumber}
+                          </div>
+                        </td>
+                        <td className="text-right font-mono text-xs text-[#686E7E] tabular-nums whitespace-nowrap">
+                          {formatCurrency(w.amount)}
+                        </td>
+                        <td className="text-right font-mono text-xs text-[#686E7E] tabular-nums whitespace-nowrap">
+                          {formatCurrency(w.fee || 0)}
+                        </td>
+                        <td className="text-right font-mono text-xs font-medium text-black tabular-nums whitespace-nowrap">
+                          {formatCurrency(net)}
+                        </td>
+                        <td className="text-center">
+                          {getStatusBadge(w.status)}
+                        </td>
+                        <td className="text-right font-mono text-xs text-[#686E7E] whitespace-nowrap">
+                          {formatDate(w.createdAt)}
+                        </td>
+                        <td className="text-right whitespace-nowrap">
+                          {w.status === "pending" ? (
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openAction(w, "reject")}
+                                className="px-3.5 py-1.5 rounded-full bg-[#F0F1FA] text-xs font-medium text-black hover:bg-[#FEF2F2] hover:text-[#DC2626] transition-colors cursor-pointer"
+                              >
+                                Decline
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openAction(w, "approve")}
+                                className="px-3.5 py-1.5 rounded-full bg-black text-xs font-medium text-white hover:bg-[#1A2FFB] transition-colors cursor-pointer"
+                              >
+                                Approve
+                              </button>
+                            </div>
+                          ) : w.status === "processing" ? (
+                            <button
+                              type="button"
+                              onClick={() => openAction(w, "complete")}
+                              className="px-3.5 py-1.5 rounded-full bg-[#15803D] text-xs font-medium text-white hover:bg-[#166534] transition-colors cursor-pointer"
+                            >
+                              Mark Paid
+                            </button>
+                          ) : (
+                            <span className="font-mono text-[11px] text-[#9BA0AE]">
+                              Done
                             </span>
-                          </div>
-                          <div>
-                            <p className="font-medium text-slate-900">
-                              {withdrawal.user?.name}
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              {withdrawal.user?.phone}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="text-sm text-slate-500 font-medium">
-                          {formatCurrency(withdrawal.amount)}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="text-sm text-slate-500 font-medium">
-                          {formatCurrency(withdrawal.fee || 0)}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="font-display text-lg font-bold text-slate-900">
-                          {formatCurrency(parseFloat(withdrawal.amount) - parseFloat(withdrawal.fee || 0))}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">
-                        <p className="text-sm text-slate-900">
-                          {withdrawal.accountName}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {withdrawal.accountNumber} • {withdrawal.provider}
-                        </p>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          {getStatusIcon(withdrawal.status)}
-                          {getStatusBadge(withdrawal.status)}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="text-sm text-slate-500">
-                          {formatDate(withdrawal.createdAt)}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        {withdrawal.status === "pending" ? (
-                          <div className="flex items-center justify-end gap-2">
-                            <Button
-                              variant="success"
-                              size="sm"
-                              onClick={() => handleApprove(withdrawal)}
-                            >
-                              Approve
-                            </Button>
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              onClick={() => handleReject(withdrawal)}
-                            >
-                              Reject
-                            </Button>
-                          </div>
-                        ) : withdrawal.status === "processing" ? (
-                          <Button
-                            variant="success"
-                            size="sm"
-                            onClick={() => handleComplete(withdrawal)}
-                          >
-                            Mark Complete
-                          </Button>
-                        ) : (
-                          <span className="text-sm text-slate-400">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
-            {/* Mobile card list */}
-            <div className="lg:hidden divide-y divide-slate-100">
-              {withdrawals.map((withdrawal) => (
-                <div key={withdrawal.id} className="p-4">
-                  <div className="flex items-center justify-between gap-3 mb-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 shrink-0 bg-gradient-to-tr from-brand-600 to-brand-400 rounded-full flex items-center justify-center">
-                        <span className="text-sm font-medium text-white">
-                          {withdrawal.user?.name?.charAt(0)?.toUpperCase()}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-900 truncate">{withdrawal.user?.name}</p>
-                        <p className="text-xs text-slate-500">{withdrawal.user?.phone}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {getStatusIcon(withdrawal.status)}
-                      {getStatusBadge(withdrawal.status)}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl mb-3">
-                    <div>
-                      <p className="text-xs text-slate-500 mb-0.5">Requested</p>
-                      <p className="text-sm font-semibold text-slate-900">{formatCurrency(withdrawal.amount)}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500 mb-0.5">Charges</p>
-                      <p className="text-sm font-semibold text-slate-900">{formatCurrency(withdrawal.fee || 0)}</p>
-                    </div>
-                    <div className="col-span-2">
-                      <p className="text-xs text-slate-500 mb-0.5">Net Payout</p>
-                      <p className="font-display text-lg font-bold text-action-600">
-                        {formatCurrency(parseFloat(withdrawal.amount) - parseFloat(withdrawal.fee || 0))}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="text-sm text-slate-600 mb-3">
-                    <p className="text-slate-900">{withdrawal.accountName}</p>
-                    <p className="text-xs text-slate-500">{withdrawal.accountNumber} • {withdrawal.provider}</p>
-                    <p className="text-xs text-slate-400 mt-1">{formatDate(withdrawal.createdAt)}</p>
-                  </div>
-
-                  {withdrawal.status === "pending" ? (
-                    <div className="flex items-center gap-2">
-                      <Button variant="success" size="sm" className="flex-1" onClick={() => handleApprove(withdrawal)}>
-                        Approve
-                      </Button>
-                      <Button variant="danger" size="sm" className="flex-1" onClick={() => handleReject(withdrawal)}>
-                        Reject
-                      </Button>
-                    </div>
-                  ) : withdrawal.status === "processing" ? (
-                    <Button variant="success" size="sm" className="w-full" onClick={() => handleComplete(withdrawal)}>
-                      Mark Complete
-                    </Button>
-                  ) : null}
+            {pagination.totalPages > 1 && (
+              <div className="flex items-center justify-between pt-5 mt-2">
+                <p className="font-mono text-xs text-[#686E7E]">
+                  Page {pagination.page} of {pagination.totalPages}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      setPage((p) => Math.min(pagination.totalPages, p + 1))
+                    }
+                    disabled={page === pagination.totalPages}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
                 </div>
-              ))}
-            </div>
+              </div>
+            )}
           </>
         )}
-
-        {/* Pagination */}
-        {pagination.totalPages > 1 && (
-          <div className="p-4 border-t border-slate-100 flex items-center justify-between">
-            <p className="text-sm text-slate-500">
-              Page {pagination.page} of {pagination.totalPages}
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setPage((p) => Math.min(pagination.totalPages, p + 1))
-                }
-                disabled={page === pagination.totalPages}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
-        )}
-      </Card>
       </Reveal>
 
-      {/* Approval/Rejection/Complete Modal */}
+      {/* Action Modal */}
       <Modal
         isOpen={showModal}
         onClose={() => {
@@ -442,141 +324,92 @@ export default function AdminWithdrawalsPage() {
         }}
         title={
           actionType === "approve"
-            ? "Approve Withdrawal"
+            ? "Approve withdrawal"
             : actionType === "complete"
-              ? "Complete Withdrawal"
-              : "Reject Withdrawal"
+            ? "Mark payout paid"
+            : "Decline withdrawal"
         }
       >
         {selectedWithdrawal && (
-          <div className="space-y-6">
-            {/* Withdrawal Details */}
-            <div className="p-4 bg-slate-50 rounded-xl space-y-3">
-              <div className="flex justify-between">
-                <span className="text-slate-500">User:</span>
-                <span className="font-medium text-slate-900">
-                  {selectedWithdrawal.user?.name}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Requested Amount:</span>
-                <span className="font-medium text-slate-900">
-                  {formatCurrency(selectedWithdrawal.amount)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Network Charges:</span>
-                <span className="font-medium text-slate-900">
-                  {formatCurrency(selectedWithdrawal.fee || 0)}
-                </span>
-              </div>
-              <div className="flex justify-between border-t border-slate-200 pt-2">
-                <span className="text-slate-700 font-semibold">Net Payout Amount:</span>
-                <span className="font-display font-bold text-lg text-action-600">
-                  {formatCurrency(parseFloat(selectedWithdrawal.amount) - parseFloat(selectedWithdrawal.fee || 0))}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Account:</span>
-                <span className="font-medium text-slate-900">
-                  {selectedWithdrawal.accountNumber}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Account Name:</span>
-                <span className="font-medium text-slate-900">
-                  {selectedWithdrawal.accountName}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Provider:</span>
-                <span className="font-medium text-slate-900">
-                  {selectedWithdrawal.provider}
-                </span>
-              </div>
+          <div className="space-y-5">
+            <div className="border-t border-[#E4E6EF]">
+              {[
+                ["Agent", selectedWithdrawal.user?.name],
+                ["Requested", formatCurrency(selectedWithdrawal.amount)],
+                ["Fee", formatCurrency(selectedWithdrawal.fee || 0)],
+                [
+                  "Net payout",
+                  formatCurrency(
+                    parseFloat(selectedWithdrawal.amount) -
+                      parseFloat(selectedWithdrawal.fee || 0)
+                  ),
+                ],
+                ["Account", selectedWithdrawal.accountNumber],
+                ["Account name", selectedWithdrawal.accountName],
+              ].map(([k, v]) => (
+                <div
+                  key={k}
+                  className="flex justify-between py-2.5 border-b border-[#E4E6EF] text-sm"
+                >
+                  <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                    {k}
+                  </span>
+                  <span className="font-mono text-xs text-black">{v}</span>
+                </div>
+              ))}
             </div>
 
-            {actionType === "approve" ? (
-              <div className="space-y-4">
-                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
-                  <p className="text-emerald-800">
-                    Approve this withdrawal request. The user's wallet will be
-                    debited.
-                  </p>
-                </div>
-                <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={useManualMode}
-                      onChange={(e) => setUseManualMode(e.target.checked)}
-                      className="w-4 h-4 rounded border-amber-300 text-amber-600 focus:ring-amber-500"
-                    />
-                    <div>
-                      <p className="font-medium text-amber-800">
-                        Manual Processing Mode
-                      </p>
-                      <p className="text-sm text-amber-700">
-                        Transfer funds manually (outside the system). Click
-                        "Mark Complete" after you've sent the money.
-                      </p>
-                    </div>
-                  </label>
-                </div>
-                {!useManualMode && (
-                  <div className="p-3 bg-brand-50 border border-brand-200 rounded-xl">
-                    <p className="text-sm text-brand-800">
-                      ⚠️ Automatic Paystack transfer requires a Registered
-                      Business account.
-                    </p>
-                  </div>
-                )}
-              </div>
-            ) : actionType === "complete" ? (
-              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
-                <p className="text-emerald-800">
-                  Confirm that you have transferred the funds to the user's
-                  account. This will mark the withdrawal as completed.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="p-4 bg-red-50 border border-red-200 rounded-xl">
-                  <p className="text-red-800">
-                    Please provide a reason for rejecting this withdrawal
-                    request. The amount will be returned to the user's wallet.
-                  </p>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">
-                    Rejection Reason
-                  </label>
-                  <textarea
-                    value={rejectionReason}
-                    onChange={(e) => setRejectionReason(e.target.value)}
-                    placeholder="Enter the reason for rejection..."
-                    className="w-full h-24 px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 resize-none"
-                  />
-                </div>
+            {actionType === "approve" && (
+              <label className="flex items-start gap-3 p-4 rounded-[14px] bg-[#F0F1FA] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useManualMode}
+                  onChange={(e) => setUseManualMode(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 accent-black"
+                />
+                <span className="text-xs text-[#181A20] leading-relaxed">
+                  <strong className="font-medium block">
+                    Manual transfer mode
+                  </strong>
+                  Send the Mobile Money transfer manually, then mark the withdrawal as paid.
+                </span>
+              </label>
+            )}
+
+            {actionType === "complete" && (
+              <p className="text-sm text-[#686E7E]">
+                Confirm that you have transferred the net payout to this Mobile Money account.
+              </p>
+            )}
+
+            {actionType === "reject" && (
+              <div>
+                <label className="block text-[13px] font-medium text-[#181A20] mb-1.5">
+                  Reason for declining
+                </label>
+                <textarea
+                  value={rejectionReason}
+                  onChange={(e) => setRejectionReason(e.target.value)}
+                  placeholder="Enter reason (the amount will be refunded to the agent wallet)"
+                  className="w-full h-24 p-3.5 rounded-[14px] bg-[#F0F1FA] text-sm text-black placeholder:text-[#9BA0AE] focus:outline-none focus:bg-white focus:ring-1 focus:ring-black resize-none"
+                />
               </div>
             )}
 
-            {/* Actions */}
-            <div className="flex gap-3">
+            <div className="flex gap-3 pt-2">
               <Button
-                variant="outline"
+                variant="secondary"
                 className="flex-1"
                 onClick={() => {
                   setShowModal(false);
                   setSelectedWithdrawal(null);
-                  setRejectionReason("");
                 }}
               >
                 Cancel
               </Button>
               <Button
-                variant={actionType === "reject" ? "danger" : "success"}
-                className={actionType === "reject" ? "flex-1" : "shimmer-sweep flex-1"}
+                variant={actionType === "reject" ? "danger" : "primary"}
+                className="flex-1"
                 onClick={confirmAction}
                 disabled={
                   (actionType === "reject" && !rejectionReason.trim()) ||
@@ -584,18 +417,17 @@ export default function AdminWithdrawalsPage() {
                   rejectMutation.isPending ||
                   completeMutation.isPending
                 }
+                isLoading={
+                  approveMutation.isPending ||
+                  rejectMutation.isPending ||
+                  completeMutation.isPending
+                }
               >
-                {approveMutation.isPending ||
-                rejectMutation.isPending ||
-                completeMutation.isPending
-                  ? "Processing..."
-                  : actionType === "approve"
-                    ? useManualMode
-                      ? "Approve (Manual)"
-                      : "Approve & Transfer"
-                    : actionType === "complete"
-                      ? "Mark Complete"
-                      : "Reject Withdrawal"}
+                {actionType === "approve"
+                  ? "Approve payout"
+                  : actionType === "complete"
+                  ? "Mark paid"
+                  : "Decline payout"}
               </Button>
             </div>
           </div>

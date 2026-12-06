@@ -11,7 +11,7 @@ const icons = {
 
 export default function EmptyState({
   icon = "empty",
-  title = "No data found",
+  title = "No records found",
   description,
   action,
   actionLabel = "Take action",
@@ -22,19 +22,21 @@ export default function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center py-12 text-center",
-        className,
+        "flex flex-col items-center justify-center py-14 px-6 text-center",
+        className
       )}
     >
-      <div className="mb-4 rounded-full bg-brand-50 p-4">
-        <Icon className="h-8 w-8 text-brand-400" />
+      <div className="mb-4 rounded-full bg-[#F0F1FA] p-4">
+        <Icon className="h-6 w-6 text-[#686E7E]" />
       </div>
-      <h3 className="font-display text-lg font-medium text-slate-900">{title}</h3>
+      <h3 className="font-display text-lg font-normal text-black">{title}</h3>
       {description && (
-        <p className="mt-1 max-w-sm text-sm text-slate-500">{description}</p>
+        <p className="mt-1.5 max-w-sm text-sm text-[#686E7E] leading-relaxed">
+          {description}
+        </p>
       )}
       {action && (
-        <Button onClick={action} className="mt-4">
+        <Button onClick={action} className="mt-5">
           {actionLabel}
         </Button>
       )}

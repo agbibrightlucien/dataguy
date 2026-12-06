@@ -4,25 +4,26 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import toast from "react-hot-toast";
+import { Plus, Edit, Trash2 } from "lucide-react";
 import {
-  Package,
-  Plus,
-  ToggleLeft,
-  ToggleRight,
-  Filter,
-  Edit,
-  Trash2,
-} from "lucide-react";
-import { Card, Badge, Button, Modal, Input, EmptyState, SkeletonCard, Reveal } from "../../components/ui";
+  Card,
+  Badge,
+  Button,
+  Modal,
+  Input,
+  EmptyState,
+  SkeletonTable,
+  Reveal,
+  CarrierLogo,
+} from "../../components/ui";
 import { bundlesApi, adminApi } from "../../api";
 import { formatCurrency } from "../../utils/formatters";
 import { NETWORKS } from "../../utils/constants";
 import { getErrorMessage } from "../../utils/helpers";
 
-// Validation schema for bundle form
 const bundleSchema = z.object({
   network: z.string().min(1, "Network is required"),
-  volume: z.string().min(1, "Volume is required (e.g., 1GB, 2GB)"),
+  volume: z.string().min(1, "Volume is required (e.g., 1GB, 5GB)"),
   hubnetCost: z
     .string()
     .min(1, "Hubnet cost is required")
@@ -52,12 +53,7 @@ export default function AdminBundlesPage() {
     formState: { errors },
   } = useForm({
     resolver: zodResolver(bundleSchema),
-    defaultValues: {
-      network: "",
-      volume: "",
-      hubnetCost: "",
-      adminPrice: "",
-    },
+    defaultValues: { network: "", volume: "", hubnetCost: "", adminPrice: "" },
   });
 
   const {
@@ -81,7 +77,7 @@ export default function AdminBundlesPage() {
           .refine((val) => !isNaN(parseFloat(val)) && parseFloat(val) > 0, {
             message: "Must be a valid positive number",
           }),
-      }),
+      })
     ),
   });
 
@@ -95,43 +91,36 @@ export default function AdminBundlesPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (data) => adminApi.createBundle(data),
+    mutationFn: (payload) => adminApi.createBundle(payload),
     onSuccess: () => {
-      toast.success("Bundle created successfully");
+      toast.success("Bundle created.");
       queryClient.invalidateQueries({ queryKey: ["bundles"] });
       setShowAddModal(false);
       reset();
     },
     onError: (error) => {
-      toast.error(
-        getErrorMessage(
-          error,
-          "Unable to create bundle. Please check the details and try again.",
-        ),
-      );
+      toast.error(getErrorMessage(error, "Unable to create bundle."));
     },
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, data }) => adminApi.updateBundle(id, data),
+    mutationFn: ({ id, data: payload }) => adminApi.updateBundle(id, payload),
     onSuccess: () => {
-      toast.success("Bundle updated successfully");
+      toast.success("Bundle updated.");
       queryClient.invalidateQueries({ queryKey: ["bundles"] });
       setShowEditModal(false);
       setSelectedBundle(null);
       resetEdit();
     },
     onError: (error) => {
-      toast.error(
-        getErrorMessage(error, "Unable to update bundle. Please try again."),
-      );
+      toast.error(getErrorMessage(error, "Unable to update bundle."));
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id) => adminApi.deleteBundle(id),
     onSuccess: () => {
-      toast.success("Bundle deleted successfully");
+      toast.success("Bundle deleted.");
       queryClient.invalidateQueries({ queryKey: ["bundles"] });
       setShowDeleteModal(false);
       setSelectedBundle(null);
@@ -140,8 +129,8 @@ export default function AdminBundlesPage() {
       toast.error(
         getErrorMessage(
           error,
-          "Unable to delete bundle. It may be in use by active orders.",
-        ),
+          "Unable to delete bundle. It may be referenced by existing orders."
+        )
       );
     },
   });
@@ -149,36 +138,32 @@ export default function AdminBundlesPage() {
   const toggleMutation = useMutation({
     mutationFn: ({ id, isActive }) =>
       adminApi.toggleBundleStatus(id, !isActive),
-    onSuccess: (data) => {
-      toast.success(data?.message || "Bundle status updated successfully");
+    onSuccess: (res) => {
+      toast.success(res?.message || "Bundle status updated.");
       queryClient.invalidateQueries({ queryKey: ["bundles"] });
     },
     onError: (error) => {
-      toast.error(error?.message || "Failed to update bundle status");
+      toast.error(error?.message || "Failed to update bundle status.");
     },
   });
 
   const bundles = data?.data?.bundles || [];
   const totalBundles = data?.data?.count || bundles.length;
 
-  // Helper function to parse volume string to number (e.g., "1GB" -> 1, "500MB" -> 0.5)
   const parseVolume = (volume) => {
     if (!volume) return 0;
     const match = volume.toString().match(/([\d.]+)\s*(GB|MB|TB)/i);
     if (!match) return 0;
     const value = parseFloat(match[1]);
     const unit = match[2].toUpperCase();
-    if (unit === "MB") return value / 1000; // Convert MB to GB
-    if (unit === "TB") return value * 1000; // Convert TB to GB
-    return value; // Already in GB
+    if (unit === "MB") return value / 1000;
+    if (unit === "TB") return value * 1000;
+    return value;
   };
 
-  // Sort bundles by volume (smallest to largest)
-  const sortedBundles = [...bundles].sort((a, b) => {
-    const volumeA = parseVolume(a.volume);
-    const volumeB = parseVolume(b.volume);
-    return volumeA - volumeB;
-  });
+  const sortedBundles = [...bundles].sort(
+    (a, b) => parseVolume(a.volume) - parseVolume(b.volume)
+  );
 
   const onSubmitAdd = (formData) => {
     createMutation.mutate({
@@ -207,329 +192,155 @@ export default function AdminBundlesPage() {
     setShowEditModal(true);
   };
 
-  const openDeleteModal = (bundle) => {
-    setSelectedBundle(bundle);
-    setShowDeleteModal(true);
-  };
-
-  const getNetworkBadge = (network) => {
-    switch (network) {
-      case "MTN":
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded">
-            MTN
-          </span>
-        );
-      case "TELECEL":
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">
-            Telecel
-          </span>
-        );
-      case "AT":
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-indigo-100 text-indigo-800 rounded">
-            AT iSHARE
-          </span>
-        );
-      case "AIRTELTIGO":
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-indigo-100 text-indigo-800 rounded">
-            AT Big Time
-          </span>
-        );
-      default:
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-slate-100 text-slate-800 rounded">
-            {network}
-          </span>
-        );
-    }
-  };
-
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Data Bundles</h1>
-          <p className="text-slate-600 mt-1">
-            Manage data bundles and their pricing
+          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
+            Data bundles
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Control wholesale Hubnet costs, agent base prices, and availability across networks.
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-500">
-            <Package className="w-4 h-4 inline mr-1" />
+          <span className="font-mono text-xs text-[#686E7E]">
             {totalBundles} bundles
           </span>
           <Button onClick={() => setShowAddModal(true)}>
-            <Plus className="w-4 h-4 mr-2" />
-            Add Bundle
+            <Plus className="w-4 h-4" />
+            Add bundle
           </Button>
         </div>
       </div>
 
-      {/* Filters */}
-      <Card className="p-4 animate-fade-in-up animation-delay-150">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-slate-400" />
-            <span className="text-sm text-slate-600">Filter by Network:</span>
-          </div>
-          <select
-            value={networkFilter}
-            onChange={(e) => setNetworkFilter(e.target.value)}
-            className="h-10 px-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+      {/* Network Filter Pills */}
+      <div className="flex items-center gap-2 flex-wrap">
+        {[
+          { label: "All networks", value: "" },
+          ...NETWORKS.map((n) => ({ label: n.label, value: n.value })),
+        ].map((net) => (
+          <button
+            key={net.value || "all"}
+            type="button"
+            onClick={() => setNetworkFilter(net.value)}
+            className={`px-4 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+              networkFilter === net.value
+                ? "bg-black text-white"
+                : "bg-white text-black lusion-shadow hover:bg-[#E4E6EF]"
+            }`}
           >
-            <option value="">All Networks</option>
-            {NETWORKS.map((network) => (
-              <option key={network.value} value={network.value}>
-                {network.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </Card>
+            {net.label}
+          </button>
+        ))}
+      </div>
 
-      {/* Bundles Grid */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {[...Array(8)].map((_, i) => (
-            <SkeletonCard key={i} className="h-62.5" />
-          ))}
-        </div>
-      ) : bundles.length === 0 ? (
-        <Card className="p-8">
+      {/* Aligned Bundle Catalog Table */}
+      <Reveal as={Card} className="p-6">
+        {isLoading ? (
+          <SkeletonTable rows={6} columns={7} />
+        ) : sortedBundles.length === 0 ? (
           <EmptyState
-            icon="package"
+            icon="empty"
             title="No bundles found"
-            description="You haven't added any data bundles yet."
-            action={{
-              label: "Add Your First Bundle",
-              onClick: () => setShowAddModal(true),
-            }}
+            description="Create a bundle to make it available to agents and customers."
+            action={() => setShowAddModal(true)}
+            actionLabel="Add bundle"
           />
-        </Card>
-      ) : (
-        <div className="space-y-10">
-          {["MTN", "TELECEL", "AT", "AIRTELTIGO"].map((networkKey) => {
-            const networkBundles = sortedBundles.filter((b) => b.network === networkKey);
-            if (networkBundles.length === 0) return null;
-
-            const networkConfig = NETWORKS.find((n) => n.value === networkKey) || {
-              label: networkKey,
-              color: "bg-slate-500",
-              textColor: "text-slate-700",
-            };
-
-            return (
-              <Reveal key={networkKey} as="div" className="space-y-4">
-                <div className="flex items-center gap-3 pb-2 border-b border-slate-100">
-                  <span className={`w-3.5 h-3.5 rounded-full ${
-                    networkKey === "MTN"
-                      ? "bg-yellow-400"
-                      : networkKey === "TELECEL"
-                      ? "bg-red-500"
-                      : "bg-indigo-600"
-                  }`} />
-                  <h2 className="text-lg font-bold text-slate-800">
-                    {networkConfig.label} Bundles
-                  </h2>
-                  <span className="text-xs font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
-                    {networkBundles.length} {networkBundles.length === 1 ? "bundle" : "bundles"}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {networkBundles.map((bundle) => (
-                    <Card
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="lusion-table">
+              <thead>
+                <tr>
+                  <th className="text-left">Bundle</th>
+                  <th className="text-left">Network</th>
+                  <th className="text-right">Hubnet Cost</th>
+                  <th className="text-right">Agent Base Price</th>
+                  <th className="text-right">Platform Margin</th>
+                  <th className="text-center">Status</th>
+                  <th className="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedBundles.map((bundle) => {
+                  const margin =
+                    parseFloat(bundle.adminPrice || 0) -
+                    parseFloat(bundle.hubnetCost || 0);
+                  return (
+                    <tr
                       key={bundle.id}
-                      className={`p-0 overflow-hidden flex flex-col h-full hover:-translate-y-1 hover:shadow-lg transition-all duration-300 ${!bundle.isActive ? "opacity-60" : ""}`}
+                      className={!bundle.isActive ? "opacity-55" : ""}
                     >
-                      <div
-                        className={`h-2 w-full ${
-                          bundle.network === "MTN"
-                            ? "bg-yellow-400"
-                            : bundle.network === "TELECEL"
-                            ? "bg-red-500"
-                            : bundle.network === "AT" || bundle.network === "AIRTELTIGO"
-                            ? "bg-indigo-600"
-                            : "bg-slate-300"
-                        }`}
-                      />
-                      <div className="p-5 flex flex-col grow">
-                        <div className="flex items-start justify-between mb-3">
-                          {getNetworkBadge(bundle.network)}
-                          <div className="flex items-center gap-1">
-                            {bundle.isActive ? (
-                              <Badge variant="success">Active</Badge>
-                            ) : (
-                              <Badge variant="danger">Inactive</Badge>
-                            )}
-                          </div>
-                        </div>
-
-                        <h3 className="text-xl font-bold text-slate-900 mb-1">
-                          {bundle.volume}
-                        </h3>
-                        <p className="text-slate-500 text-sm mb-4">
-                          Validity: {bundle.validity || "30 days"}
-                        </p>
-
-                        <div className="space-y-2 text-sm">
-                          <div className="flex justify-between">
-                            <span className="text-slate-500">Hubnet Cost:</span>
-                            <span className="font-medium text-slate-900">
-                              {formatCurrency(bundle.hubnetCost)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-slate-500">Admin Price:</span>
-                            <span className="font-medium text-action-600">
-                              {formatCurrency(bundle.adminPrice)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between border-t border-slate-100 pt-3 mt-3">
-                            <span className="text-slate-700 font-medium tracking-tight">Profit Margin:</span>
-                            <span className="font-bold text-action-600 text-lg">
-                              {formatCurrency(
-                                parseFloat(bundle.adminPrice || 0) -
-                                  parseFloat(bundle.hubnetCost || 0),
-                              )}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="mt-auto pt-4 border-t border-slate-100 space-y-2">
-                          <div className="flex gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="flex-1"
-                              onClick={() => openEditModal(bundle)}
-                            >
-                              <Edit className="w-4 h-4 mr-1" />
-                              Edit
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="flex-1 text-red-600 hover:bg-red-50"
-                              onClick={() => openDeleteModal(bundle)}
-                            >
-                              <Trash2 className="w-4 h-4 mr-1" />
-                              Delete
-                            </Button>
-                          </div>
-                          <Button
-                            variant={bundle.isActive ? "secondary" : "primary"}
-                            size="sm"
-                            className="w-full"
-                            onClick={() =>
-                              toggleMutation.mutate({
-                                id: bundle.id,
-                                isActive: bundle.isActive,
-                              })
-                            }
-                            disabled={toggleMutation.isPending}
-                          >
-                            {bundle.isActive ? (
-                              <>
-                                <ToggleLeft className="w-4 h-4 mr-2" />
-                                Deactivate
-                              </>
-                            ) : (
-                              <>
-                                <ToggleRight className="w-4 h-4 mr-2" />
-                                Activate
-                              </>
-                            )}
-                          </Button>
-                        </div>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              </Reveal>
-            );
-          })}
-
-          {/* Fallback for other networks */}
-          {sortedBundles.filter((b) => !["MTN", "TELECEL", "AT", "AIRTELTIGO"].includes(b.network)).length > 0 && (
-            <Reveal as="div" className="space-y-4">
-              <div className="flex items-center gap-3 pb-2 border-b border-slate-100">
-                <span className="w-3.5 h-3.5 rounded-full bg-slate-400" />
-                <h2 className="text-lg font-bold text-slate-800">Other Networks</h2>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {sortedBundles.filter((b) => !["MTN", "TELECEL", "AT", "AIRTELTIGO"].includes(b.network)).map((bundle) => (
-                  <Card
-                    key={bundle.id}
-                    className={`p-0 overflow-hidden flex flex-col h-full hover:-translate-y-1 hover:shadow-lg transition-all duration-300 ${!bundle.isActive ? "opacity-60" : ""}`}
-                  >
-                    <div className="h-2 w-full bg-slate-300" />
-                    <div className="p-5 flex flex-col grow">
-                      <div className="flex items-start justify-between mb-3">
-                        {getNetworkBadge(bundle.network)}
-                        <div className="flex items-center gap-1">
-                          {bundle.isActive ? (
-                            <Badge variant="success">Active</Badge>
-                          ) : (
-                            <Badge variant="danger">Inactive</Badge>
-                          )}
-                        </div>
-                      </div>
-
-                      <h3 className="text-xl font-bold text-slate-900 mb-1">{bundle.volume}</h3>
-                      <p className="text-slate-500 text-sm mb-4">Validity: {bundle.validity || "30 days"}</p>
-
-                      <div className="space-y-2 text-sm">
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">Hubnet Cost:</span>
-                          <span className="font-medium text-slate-900">{formatCurrency(bundle.hubnetCost)}</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-slate-500">Admin Price:</span>
-                          <span className="font-medium text-action-600">{formatCurrency(bundle.adminPrice)}</span>
-                        </div>
-                        <div className="flex justify-between border-t border-slate-100 pt-3 mt-3">
-                          <span className="text-slate-700 font-medium tracking-tight">Profit Margin:</span>
-                          <span className="font-bold text-action-600 text-lg">
-                            {formatCurrency(parseFloat(bundle.adminPrice || 0) - parseFloat(bundle.hubnetCost || 0))}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="mt-auto pt-4 border-t border-slate-100 space-y-2">
-                        <div className="flex gap-2">
-                          <Button variant="outline" size="sm" className="flex-1" onClick={() => openEditModal(bundle)}>
-                            <Edit className="w-4 h-4 mr-1" /> Edit
-                          </Button>
-                          <Button variant="outline" size="sm" className="flex-1 text-red-600 hover:bg-red-50" onClick={() => openDeleteModal(bundle)}>
-                            <Trash2 className="w-4 h-4 mr-1" /> Delete
-                          </Button>
-                        </div>
-                        <Button
-                          variant={bundle.isActive ? "secondary" : "primary"}
-                          size="sm"
-                          className="w-full"
-                          onClick={() => toggleMutation.mutate({ id: bundle.id, isActive: bundle.isActive })}
+                      <td className="font-medium text-black whitespace-nowrap">
+                        {bundle.volume}{" "}
+                        <span className="text-xs font-normal text-[#686E7E]">
+                          {bundle.validity || "Non-expiry"}
+                        </span>
+                      </td>
+                      <td>
+                        <CarrierLogo network={bundle.network} size="sm" />
+                      </td>
+                      <td className="text-right font-mono text-xs text-[#686E7E] tabular-nums whitespace-nowrap">
+                        {formatCurrency(bundle.hubnetCost)}
+                      </td>
+                      <td className="text-right font-mono text-xs font-medium text-black tabular-nums whitespace-nowrap">
+                        {formatCurrency(bundle.adminPrice)}
+                      </td>
+                      <td className="text-right font-mono text-xs font-medium text-[#15803D] tabular-nums whitespace-nowrap">
+                        +{formatCurrency(margin)}
+                      </td>
+                      <td className="text-center">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleMutation.mutate({
+                              id: bundle.id,
+                              isActive: bundle.isActive,
+                            })
+                          }
                           disabled={toggleMutation.isPending}
+                          className="cursor-pointer"
+                          title="Click to toggle active status"
                         >
-                          {bundle.isActive ? (
-                            <><ToggleLeft className="w-4 h-4 mr-2" /> Deactivate</>
-                          ) : (
-                            <><ToggleRight className="w-4 h-4 mr-2" /> Activate</>
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            </Reveal>
-          )}
-        </div>
-      )}
+                          <Badge
+                            variant={bundle.isActive ? "success" : "danger"}
+                            size="sm"
+                          >
+                            {bundle.isActive ? "Active" : "Paused"}
+                          </Badge>
+                        </button>
+                      </td>
+                      <td className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(bundle)}
+                            className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[#686E7E] hover:bg-[#F0F1FA] hover:text-black transition-colors cursor-pointer"
+                            title="Edit pricing"
+                          >
+                            <Edit className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedBundle(bundle);
+                              setShowDeleteModal(true);
+                            }}
+                            className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[#686E7E] hover:bg-[#FEF2F2] hover:text-[#DC2626] transition-colors cursor-pointer"
+                            title="Delete bundle"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Reveal>
 
       {/* Add Bundle Modal */}
       <Modal
@@ -538,18 +349,18 @@ export default function AdminBundlesPage() {
           setShowAddModal(false);
           reset();
         }}
-        title="Add New Data Bundle"
+        title="Add data bundle"
       >
         <form onSubmit={handleSubmit(onSubmitAdd)} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label className="block text-[13px] font-medium text-[#181A20] mb-1.5">
               Network
             </label>
             <select
               {...register("network")}
-              className="w-full h-10 px-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+              className="w-full h-12 px-4 rounded-[14px] bg-[#F0F1FA] text-sm text-black focus:outline-none focus:bg-white focus:ring-1 focus:ring-black"
             >
-              <option value="">Select Network</option>
+              <option value="">Select network</option>
               {NETWORKS.map((network) => (
                 <option key={network.value} value={network.value}>
                   {network.label}
@@ -557,59 +368,43 @@ export default function AdminBundlesPage() {
               ))}
             </select>
             {errors.network && (
-              <p className="text-sm text-red-600 mt-1">
+              <p className="text-xs text-[#DC2626] mt-1">
                 {errors.network.message}
               </p>
             )}
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Volume
-            </label>
-            <Input
-              {...register("volume")}
-              placeholder="e.g., 1GB, 2GB, 5GB, 10GB"
-              error={errors.volume?.message}
-            />
-          </div>
+          <Input
+            label="Volume"
+            placeholder="e.g., 1GB, 5GB, 10GB"
+            error={errors.volume?.message}
+            {...register("volume")}
+          />
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Hubnet Cost (GHS)
-            </label>
-            <Input
-              {...register("hubnetCost")}
-              type="number"
-              step="0.01"
-              placeholder="Cost from Hubnet"
-              error={errors.hubnetCost?.message}
-            />
-            <p className="text-xs text-slate-500 mt-1">
-              The price you pay to Hubnet for this bundle
-            </p>
-          </div>
+          <Input
+            label="Hubnet cost (GHS)"
+            type="number"
+            step="0.01"
+            placeholder="0.00"
+            className="font-mono"
+            error={errors.hubnetCost?.message}
+            {...register("hubnetCost")}
+          />
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Admin Price (GHS)
-            </label>
-            <Input
-              {...register("adminPrice")}
-              type="number"
-              step="0.01"
-              placeholder="Price for agents"
-              error={errors.adminPrice?.message}
-            />
-            <p className="text-xs text-slate-500 mt-1">
-              The price agents will pay for this bundle
-            </p>
-          </div>
+          <Input
+            label="Agent base price (GHS)"
+            type="number"
+            step="0.01"
+            placeholder="0.00"
+            className="font-mono"
+            error={errors.adminPrice?.message}
+            {...register("adminPrice")}
+          />
 
-          <div className="flex gap-3 pt-4">
+          <div className="flex gap-3 pt-2">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               className="flex-1"
               onClick={() => {
                 setShowAddModal(false);
@@ -620,10 +415,10 @@ export default function AdminBundlesPage() {
             </Button>
             <Button
               type="submit"
-              className="shimmer-sweep flex-1"
-              disabled={createMutation.isPending}
+              className="flex-1"
+              isLoading={createMutation.isPending}
             >
-              {createMutation.isPending ? "Creating..." : "Create Bundle"}
+              Create bundle
             </Button>
           </div>
         </form>
@@ -637,52 +432,39 @@ export default function AdminBundlesPage() {
           setSelectedBundle(null);
           resetEdit();
         }}
-        title="Edit Data Bundle"
+        title="Edit bundle pricing"
       >
         {selectedBundle && (
           <form onSubmit={handleEditSubmit(onSubmitEdit)} className="space-y-4">
-            <div className="p-4 bg-slate-50 rounded-xl mb-4">
-              <div className="flex items-center gap-2 mb-2">
-                {getNetworkBadge(selectedBundle.network)}
-                <span className="font-semibold text-lg">
-                  {selectedBundle.volume}
-                </span>
-              </div>
-              <p className="text-sm text-slate-500">
-                Editing prices for this bundle
-              </p>
+            <div className="p-4 rounded-[14px] bg-[#F0F1FA] flex items-center justify-between">
+              <CarrierLogo network={selectedBundle.network} />
+              <span className="font-display text-lg font-medium text-black">
+                {selectedBundle.volume}
+              </span>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Hubnet Cost (GHS)
-              </label>
-              <Input
-                {...registerEdit("hubnetCost")}
-                type="number"
-                step="0.01"
-                placeholder="Cost from Hubnet"
-                error={editErrors.hubnetCost?.message}
-              />
-            </div>
+            <Input
+              label="Hubnet cost (GHS)"
+              type="number"
+              step="0.01"
+              className="font-mono"
+              error={editErrors.hubnetCost?.message}
+              {...registerEdit("hubnetCost")}
+            />
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Admin Price (GHS)
-              </label>
-              <Input
-                {...registerEdit("adminPrice")}
-                type="number"
-                step="0.01"
-                placeholder="Price for agents"
-                error={editErrors.adminPrice?.message}
-              />
-            </div>
+            <Input
+              label="Agent base price (GHS)"
+              type="number"
+              step="0.01"
+              className="font-mono"
+              error={editErrors.adminPrice?.message}
+              {...registerEdit("adminPrice")}
+            />
 
-            <div className="flex gap-3 pt-4">
+            <div className="flex gap-3 pt-2">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 className="flex-1"
                 onClick={() => {
                   setShowEditModal(false);
@@ -695,48 +477,37 @@ export default function AdminBundlesPage() {
               <Button
                 type="submit"
                 className="flex-1"
-                disabled={updateMutation.isPending}
+                isLoading={updateMutation.isPending}
               >
-                {updateMutation.isPending ? "Saving..." : "Save Changes"}
+                Save changes
               </Button>
             </div>
           </form>
         )}
       </Modal>
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete Modal */}
       <Modal
         isOpen={showDeleteModal}
         onClose={() => {
           setShowDeleteModal(false);
           setSelectedBundle(null);
         }}
-        title="Delete Bundle"
+        title="Delete bundle"
+        size="sm"
       >
         {selectedBundle && (
-          <div className="space-y-4">
-            <div className="p-4 bg-red-50 border border-red-200 rounded-xl">
-              <p className="text-red-800">
-                Are you sure you want to delete this bundle? This action cannot
-                be undone.
-              </p>
-            </div>
-
-            <div className="p-4 bg-slate-50 rounded-xl">
-              <div className="flex items-center gap-2">
-                {getNetworkBadge(selectedBundle.network)}
-                <span className="font-semibold">{selectedBundle.volume}</span>
-              </div>
-              <p className="text-sm text-slate-500 mt-2">
-                Hubnet Cost: {formatCurrency(selectedBundle.hubnetCost)} • Admin
-                Price: {formatCurrency(selectedBundle.adminPrice)}
-              </p>
-            </div>
-
-            <div className="flex gap-3 pt-4">
+          <div className="space-y-5">
+            <p className="text-sm text-[#686E7E] leading-relaxed">
+              Delete{" "}
+              <span className="font-medium text-black">
+                {selectedBundle.network} {selectedBundle.volume}
+              </span>
+              ? This cannot be undone.
+            </p>
+            <div className="flex gap-3">
               <Button
-                type="button"
-                variant="outline"
+                variant="secondary"
                 className="flex-1"
                 onClick={() => {
                   setShowDeleteModal(false);
@@ -746,13 +517,12 @@ export default function AdminBundlesPage() {
                 Cancel
               </Button>
               <Button
-                type="button"
                 variant="danger"
                 className="flex-1"
                 onClick={() => deleteMutation.mutate(selectedBundle.id)}
-                disabled={deleteMutation.isPending}
+                isLoading={deleteMutation.isPending}
               >
-                {deleteMutation.isPending ? "Deleting..." : "Delete Bundle"}
+                Delete
               </Button>
             </div>
           </div>

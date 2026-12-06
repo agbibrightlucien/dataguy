@@ -2,9 +2,16 @@ import { useState, useMemo } from "react";
 import { useCustomers } from "../../hooks/useCustomers";
 import { customersApi } from "../../api";
 import toast from "react-hot-toast";
-import { Card, Input, EmptyState, SkeletonTable, Reveal } from "../../components/ui";
+import {
+  Card,
+  Button,
+  Badge,
+  EmptyState,
+  SkeletonTable,
+  Reveal,
+} from "../../components/ui";
 import { formatDate } from "../../utils/formatters";
-import { Search, Download, User, Phone, CheckCircle, ShoppingBag } from "lucide-react";
+import { Search, Download } from "lucide-react";
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -20,17 +27,19 @@ function downloadBlob(blob, filename) {
 export default function AgentCustomersPage() {
   const { data, isLoading, isError } = useCustomers();
   const [searchTerm, setSearchTerm] = useState("");
-  const customers = data?.customers || [];
+  const customers = useMemo(() => data?.customers || [], [data?.customers]);
 
   const handleExport = async () => {
     try {
       const response = await customersApi.exportCustomers();
-      const filename = `customers-agent-${new Date().toISOString().slice(0, 10)}.csv`;
+      const filename = `customers-agent-${new Date()
+        .toISOString()
+        .slice(0, 10)}.csv`;
       downloadBlob(response, filename);
-      toast.success("Customers export downloaded");
+      toast.success("Customers CSV downloaded.");
     } catch (error) {
       console.error("Export failed", error);
-      toast.error("Customer export failed. Please try again.");
+      toast.error("Customer export failed. Try again.");
     }
   };
 
@@ -40,150 +49,102 @@ export default function AgentCustomersPage() {
     return customers.filter(
       (c) =>
         (c.name && c.name.toLowerCase().includes(lowerSearch)) ||
-        (c.phone && c.phone.includes(lowerSearch)),
+        (c.phone && c.phone.includes(lowerSearch))
     );
   }, [customers, searchTerm]);
 
   return (
     <div className="space-y-6">
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">My Customers</h1>
-          <p className="text-slate-600 mt-1">
-            View verified customers from your own sales.
+          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
+            My customers
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Repeat buyers who purchased bundles from your store link.
           </p>
         </div>
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <Input
-            icon={Search}
-            placeholder="Search by name or phone..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full sm:w-64"
-          />
-          <button
-            onClick={handleExport}
-            className="shimmer-sweep flex items-center gap-2 rounded-xl bg-brand-600 text-white px-4 py-2 text-sm font-medium hover:bg-brand-700 hover:-translate-y-0.5 transition-all shadow-sm shadow-brand-600/20"
-          >
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Export</span>
-          </button>
-        </div>
+        <Button onClick={handleExport}>
+          <Download className="w-4 h-4" />
+          Export CSV
+        </Button>
       </div>
 
-      <Reveal as={Card} delay={100} className="overflow-hidden">
+      <Reveal as={Card} delay={80} className="p-6 space-y-5">
+        <div className="relative max-w-md">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#686E7E]" />
+          <input
+            type="text"
+            placeholder="Search by customer name or phone"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full h-11 pl-11 pr-4 rounded-[12px] bg-[#F0F1FA] text-sm text-black placeholder:text-[#9BA0AE] focus:outline-none focus:bg-white focus:ring-1 focus:ring-black"
+          />
+        </div>
+
         {isLoading ? (
-          <div className="p-6">
-            <SkeletonTable rows={5} columns={4} />
-          </div>
+          <SkeletonTable rows={5} columns={5} />
         ) : isError ? (
           <EmptyState
             icon="error"
             title="Could not load customers"
-            description="We encountered an issue while fetching your customers. Please refresh the page."
+            description="Refresh the page to try again."
           />
         ) : customers.length === 0 ? (
           <EmptyState
             icon="empty"
             title="No customers yet"
-            description="When people buy data bundles using your payment link, their details will appear here."
+            description="Buyers who order through your store link will appear here."
           />
         ) : filteredCustomers.length === 0 ? (
           <EmptyState
             icon="search"
             title="No matches found"
-            description={`No customer matches the search "${searchTerm}". Try a different name or phone number.`}
+            description={`No customer matches "${searchTerm}".`}
           />
         ) : (
-          <>
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-sm whitespace-nowrap">
-                <thead className="bg-brand-50/60 text-slate-500 border-b border-slate-200">
-                  <tr>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Customer</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Phone Number</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs text-center">Total Orders</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs text-center">Successful</th>
-                    <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Last Order</th>
+          <div className="overflow-x-auto">
+            <table className="lusion-table">
+              <thead>
+                <tr>
+                  <th className="text-left">Customer</th>
+                  <th className="text-left">Phone Number</th>
+                  <th className="text-right">Total Orders</th>
+                  <th className="text-right">Successful</th>
+                  <th className="text-right">Last Order</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredCustomers.map((customer) => (
+                  <tr key={customer.phone}>
+                    <td className="font-medium text-black">
+                      {customer.name || (
+                        <span className="text-[#9BA0AE] font-normal">
+                          Unnamed buyer
+                        </span>
+                      )}
+                    </td>
+                    <td className="font-mono text-xs text-[#181A20]">
+                      {customer.phone}
+                    </td>
+                    <td className="text-right font-mono text-xs text-black tabular-nums">
+                      {customer.totalOrdersCount ?? 0}
+                    </td>
+                    <td className="text-right">
+                      <Badge variant="success" size="sm" showDot={false}>
+                        {customer.successfulOrdersCount ?? 0}
+                      </Badge>
+                    </td>
+                    <td className="text-right font-mono text-xs text-[#686E7E] whitespace-nowrap">
+                      {customer.lastOrderAt
+                        ? formatDate(customer.lastOrderAt)
+                        : "-"}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {filteredCustomers.map((customer) => (
-                    <tr
-                      key={customer.phone}
-                      className="hover:bg-brand-50/50 transition-colors"
-                    >
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-xs uppercase shadow-sm">
-                            {customer.name ? customer.name.charAt(0) : <User className="w-4 h-4" />}
-                          </div>
-                          <div className="font-medium text-slate-900 border-none">
-                            {customer.name || <span className="text-slate-400 italic">Unknown Name</span>}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2 text-slate-600">
-                          <Phone className="w-4 h-4 text-slate-400" />
-                          {customer.phone}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <div className="inline-flex flex-col items-center justify-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-medium">
-                          {customer.totalOrdersCount ?? 0}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <div className="inline-flex items-center justify-center px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium">
-                          {customer.successfulOrdersCount ?? 0}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 text-slate-500">
-                        {customer.lastOrderAt
-                          ? formatDate(customer.lastOrderAt)
-                          : "-"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile card list */}
-            <div className="md:hidden divide-y divide-slate-100">
-              {filteredCustomers.map((customer) => (
-                <div key={customer.phone} className="p-4">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="flex-shrink-0 w-9 h-9 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-xs uppercase shadow-sm">
-                      {customer.name ? customer.name.charAt(0) : <User className="w-4 h-4" />}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-medium text-slate-900 truncate">
-                        {customer.name || <span className="text-slate-400 italic">Unknown Name</span>}
-                      </p>
-                      <p className="text-xs text-slate-500 flex items-center gap-1">
-                        <Phone className="w-3 h-3" /> {customer.phone}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div className="bg-slate-50 rounded-lg p-2">
-                      <p className="text-xs text-slate-500">Total Orders</p>
-                      <p className="font-medium text-slate-900">{customer.totalOrdersCount ?? 0}</p>
-                    </div>
-                    <div className="bg-emerald-50 rounded-lg p-2">
-                      <p className="text-xs text-emerald-700">Successful</p>
-                      <p className="font-medium text-emerald-700">{customer.successfulOrdersCount ?? 0}</p>
-                    </div>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-2">
-                    Last order: {customer.lastOrderAt ? formatDate(customer.lastOrderAt) : "-"}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Reveal>
     </div>

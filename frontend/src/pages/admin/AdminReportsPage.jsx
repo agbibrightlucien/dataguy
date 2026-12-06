@@ -10,14 +10,14 @@ import {
   PieChart,
   Pie,
   Cell,
-  Legend
+  Legend,
 } from "recharts";
 import {
   BarChart3,
   TrendingUp,
   Download,
   CheckCircle,
-  Package
+  Package,
 } from "lucide-react";
 import { Card, Button, Spinner, Reveal } from "../../components/ui";
 import { useCountUp } from "../../hooks";
@@ -27,29 +27,23 @@ import toast from "react-hot-toast";
 
 function StatValue({ value, format, className }) {
   const numeric = Number(value) || 0;
-  const animated = useCountUp(numeric, { start: true, duration: 1000 });
-  return <span className={className}>{format ? format(animated) : Math.round(animated).toLocaleString()}</span>;
+  const animated = useCountUp(numeric, { start: true, duration: 900 });
+  return (
+    <span className={className}>
+      {format ? format(animated) : Math.round(animated).toLocaleString()}
+    </span>
+  );
 }
 
 const COLORS = [
-  '#1e3c66', // Brand blue 600
-  '#059669', // Action emerald 600
-  '#d97706', // Amber 600
-  '#dc2626', // Red 600
-  '#0891b2', // Cyan 600
-  '#c026d3', // Fuchsia 600
-  '#4d7c0f', // Lime 700
-  '#c2410c', // Orange 700
-  '#0369a1', // Sky 700
-  '#be123c', // Rose 700
-  '#db2777', // Pink 600
-  '#0d9488', // Teal 600
-  '#9333ea', // Purple 600
-  '#475569', // Slate 600
-  '#ca8a04', // Yellow 600
-  '#4338ca', // Indigo 700 (fallback tail)
-  '#0f766e', // Teal 700
-  '#a21caf', // Fuchsia 700
+  "#000000",
+  "#1A2FFB",
+  "#2B2E3A",
+  "#525868",
+  "#7D8394",
+  "#A3A8B8",
+  "#C5C9D6",
+  "#3A4A8C",
 ];
 
 export default function AdminReportsPage() {
@@ -63,17 +57,17 @@ export default function AdminReportsPage() {
   const handleExportCSV = (dataStr, filename) => {
     try {
       if (!dataStr) return;
-      const blob = new Blob([dataStr], { type: 'text/csv;charset=utf-8;' });
+      const blob = new Blob([dataStr], { type: "text/csv;charset=utf-8;" });
       const link = document.createElement("a");
       const url = URL.createObjectURL(blob);
       link.setAttribute("href", url);
       link.setAttribute("download", filename);
-      link.style.visibility = 'hidden';
+      link.style.visibility = "hidden";
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      toast.success(`${filename} exported successfully!`);
-    } catch (err) {
+      toast.success(`${filename} exported successfully`);
+    } catch {
       toast.error("Failed to export data");
     }
   };
@@ -81,7 +75,7 @@ export default function AdminReportsPage() {
   const exportSalesCSV = () => {
     if (!reports.salesTrend?.length) return toast.error("No data available");
     let csv = "Date,Revenue,Orders\n";
-    reports.salesTrend.forEach(row => {
+    reports.salesTrend.forEach((row) => {
       csv += `${row.date},${row.revenue},${row.orders}\n`;
     });
     handleExportCSV(csv, "sales_trend_30days.csv");
@@ -97,156 +91,198 @@ export default function AdminReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="animate-fade-in-up flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">Analytics Reports</h1>
-          <p className="text-slate-600 mt-1">Platform performance over the last 30 days</p>
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#686E7E]">
+            Performance
+          </p>
+          <h1 className="text-3xl font-normal tracking-[-0.03em] text-black mt-1">
+            Sales Reports
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Platform revenue, order volume, and success rate over the last 30 days.
+          </p>
         </div>
         <Button variant="outline" onClick={() => refetch()} disabled={isLoading}>
-          <TrendingUp className="w-4 h-4 mr-2" />
+          <TrendingUp className="w-4 h-4 mr-1.5" />
           Refresh Data
         </Button>
       </div>
 
       {/* Top Overview Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Reveal variant="scale" delay={0} className="rounded-2xl">
-        <Card className="p-6 rounded-2xl hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-brand-50 text-brand-600 rounded-2xl">
-              <BarChart3 className="w-6 h-6" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <Reveal delay={0}>
+          <Card className="p-6">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#686E7E]">
+                30D Revenue
+              </p>
+              <BarChart3 className="w-4 h-4 text-[#686E7E]" />
             </div>
-            <div>
-              <p className="text-sm font-medium text-slate-500">30D Revenue</p>
-              <h3 className="font-display text-2xl font-bold text-slate-900">
-                <StatValue value={reports.overview?.totalRevenue} format={formatCurrency} />
-              </h3>
-            </div>
-          </div>
-        </Card>
+            <h3 className="text-2xl font-mono font-medium text-black">
+              <StatValue
+                value={reports.overview?.totalRevenue}
+                format={formatCurrency}
+              />
+            </h3>
+          </Card>
         </Reveal>
-        <Reveal variant="scale" delay={80} className="rounded-2xl">
-        <Card className="p-6 rounded-2xl hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-brand-50 text-brand-600 rounded-2xl">
-              <Package className="w-6 h-6" />
+
+        <Reveal delay={60}>
+          <Card className="p-6">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#686E7E]">
+                30D Order Volume
+              </p>
+              <Package className="w-4 h-4 text-[#686E7E]" />
             </div>
-            <div>
-              <p className="text-sm font-medium text-slate-500">30D Order Volume</p>
-              <h3 className="font-display text-2xl font-bold text-slate-900">
-                <StatValue value={reports.overview?.totalVolume} />
-              </h3>
-            </div>
-          </div>
-        </Card>
+            <h3 className="text-2xl font-mono font-medium text-black">
+              <StatValue value={reports.overview?.totalVolume} />
+            </h3>
+          </Card>
         </Reveal>
-        <Reveal variant="scale" delay={160} className="rounded-2xl">
-        <Card className="p-6 rounded-2xl hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-          <div className="flex items-center gap-4">
-            <div className="p-3 bg-emerald-50 text-action-600 rounded-2xl">
-              <CheckCircle className="w-6 h-6" />
+
+        <Reveal delay={120}>
+          <Card className="p-6 bg-black text-white">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#A0A5B5]">
+                Order Success Rate
+              </p>
+              <CheckCircle className="w-4 h-4 text-[#4ADE80]" />
             </div>
-            <div>
-              <p className="text-sm font-medium text-slate-500">Order Success Rate</p>
-              <h3 className="font-display text-2xl font-bold text-slate-900">
-                <StatValue value={reports.overview?.successRate} format={(v) => `${v.toFixed(1)}%`} />
-              </h3>
-            </div>
-          </div>
-        </Card>
+            <h3 className="text-2xl font-mono font-medium text-white">
+              <StatValue
+                value={reports.overview?.successRate}
+                format={(v) => `${v.toFixed(1)}%`}
+              />
+            </h3>
+          </Card>
         </Reveal>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Sales Trend Chart */}
         <Reveal className="lg:col-span-2">
-        <Card className="p-6 rounded-2xl shadow-sm border border-slate-200">
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="font-display text-lg font-bold text-slate-900">Revenue Trend</h3>
-             <Button variant="outline" size="sm" onClick={exportSalesCSV} className="shimmer-sweep">
-               <Download className="w-4 h-4 mr-2" /> Export
-             </Button>
-          </div>
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={reports.salesTrend}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis
-                  dataKey="date"
-                  axisLine={false}
-                  tickLine={false}
-                  tickMargin={10}
-                  tickFormatter={val => new Date(val).toLocaleDateString(undefined, {month: 'short', day: 'numeric'})}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={val => `₵${val}`}
-                />
-                <Tooltip
-                  cursor={{stroke: '#cbd5e1'}}
-                  contentStyle={{borderRadius: '0.5rem', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}}
-                  formatter={(value, name) => [
-                     name === 'revenue' ? `₵${value.toFixed(2)}` : value,
-                     name.charAt(0).toUpperCase() + name.slice(1)
-                  ]}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="revenue"
-                  stroke="#1e3c66"
-                  strokeWidth={3}
-                  dot={false}
-                  activeDot={{r: 6}}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
+          <Card className="p-6">
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-xs font-mono uppercase tracking-[0.12em] text-[#686E7E]">
+                Revenue Trend
+              </h3>
+              <Button variant="outline" size="sm" onClick={exportSalesCSV}>
+                <Download className="w-3.5 h-3.5 mr-1.5" />
+                Export CSV
+              </Button>
+            </div>
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={reports.salesTrend}>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#E4E6EF"
+                  />
+                  <XAxis
+                    dataKey="date"
+                    axisLine={false}
+                    tickLine={false}
+                    tickMargin={10}
+                    stroke="#686E7E"
+                    fontSize={11}
+                    tickFormatter={(val) =>
+                      new Date(val).toLocaleDateString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                      })
+                    }
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    stroke="#686E7E"
+                    fontSize={11}
+                    tickFormatter={(val) => `GHS ${val}`}
+                  />
+                  <Tooltip
+                    cursor={{ stroke: "#C5C9D6" }}
+                    contentStyle={{
+                      borderRadius: "12px",
+                      border: "1px solid #E4E6EF",
+                      boxShadow: "0 10px 30px rgba(0,0,0,0.06)",
+                    }}
+                    formatter={(value, name) => [
+                      name === "revenue" ? `GHS ${value.toFixed(2)}` : value,
+                      name.charAt(0).toUpperCase() + name.slice(1),
+                    ]}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke="#1A2FFB"
+                    strokeWidth={2.5}
+                    dot={false}
+                    activeDot={{ r: 5, fill: "#000000" }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
         </Reveal>
 
-        {/* Volume Distribution Pie */}
-        <Reveal delay={120}>
-        <Card className="p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col">
-          <div className="mb-2">
-            <h3 className="font-display text-lg font-bold text-slate-900">MTN Volume Distribution</h3>
-            <p className="text-sm text-slate-500">Distribution over last 30 days</p>
-          </div>
-          <div className="h-[300px]">
-             {reports.volumeDistribution?.length > 0 ? (
+        <Reveal delay={80}>
+          <Card className="p-6 flex flex-col">
+            <div className="mb-3">
+              <h3 className="text-xs font-mono uppercase tracking-[0.12em] text-[#686E7E]">
+                MTN Volume Distribution
+              </h3>
+              <p className="text-xs text-[#686E7E] mt-1">
+                Order share over the last 30 days.
+              </p>
+            </div>
+            <div className="h-[300px]">
+              {reports.volumeDistribution?.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
                       data={reports.volumeDistribution}
                       cx="50%"
                       cy="50%"
-                      innerRadius={80}
-                      outerRadius={110}
-                      paddingAngle={5}
+                      innerRadius={70}
+                      outerRadius={102}
+                      paddingAngle={4}
                       dataKey="value"
                       stroke="none"
                     >
                       {reports.volumeDistribution.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={COLORS[index % COLORS.length]}
+                        />
                       ))}
                     </Pie>
                     <Tooltip
-                       formatter={(value) => [value, "Orders"]}
-                       contentStyle={{borderRadius: '0.5rem', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'}}
+                      formatter={(value) => [value, "Orders"]}
+                      contentStyle={{
+                        borderRadius: "12px",
+                        border: "1px solid #E4E6EF",
+                        boxShadow: "0 10px 30px rgba(0,0,0,0.06)",
+                      }}
                     />
-                    <Legend verticalAlign="bottom" height={36} iconType="circle"/>
+                    <Legend
+                      verticalAlign="bottom"
+                      height={36}
+                      iconType="circle"
+                      wrapperStyle={{ fontSize: "11px" }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
-             ) : (
-                <div className="flex h-full items-center justify-center text-slate-500 text-sm">
-                   No data available to render chart
+              ) : (
+                <div className="flex h-full items-center justify-center text-[#686E7E] text-sm">
+                  No data available yet.
                 </div>
-             )}
-          </div>
-        </Card>
+              )}
+            </div>
+          </Card>
         </Reveal>
       </div>
-
     </div>
   );
 }

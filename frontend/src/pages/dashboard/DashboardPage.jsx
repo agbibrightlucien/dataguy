@@ -1,23 +1,20 @@
 import { Link } from "react-router-dom";
 import {
-  ShoppingCart,
-  Wallet,
-  TrendingUp,
-  ArrowRight,
-  Package,
-  Clock,
-  CheckCircle,
-  XCircle,
   Copy,
   ExternalLink,
-  Users,
-  MessageCircle,
-  Sparkles,
+  Package,
+  Phone,
   Tag,
   ChevronRight,
-  Phone,
+  Users,
 } from "lucide-react";
-import { Card, Reveal } from "../../components/ui";
+import {
+  Card,
+  Badge,
+  Reveal,
+  LusionPill,
+  CarrierLogo,
+} from "../../components/ui";
 import { useAuthStore } from "../../stores";
 import { useOrders, useOrderStats, useWallet, useCountUp } from "../../hooks";
 import { formatCurrency, formatDate } from "../../utils/formatters";
@@ -25,18 +22,30 @@ import { ORDER_STATUSES } from "../../utils/constants";
 import toast from "react-hot-toast";
 
 function AnimatedNumber({ value, isLoading }) {
-  const animated = useCountUp(Number(value) || 0, { start: !isLoading, duration: 900 });
+  const animated = useCountUp(Number(value) || 0, {
+    start: !isLoading,
+    duration: 900,
+  });
   return Math.round(animated).toLocaleString();
 }
 
 function AnimatedCurrency({ value, isLoading }) {
-  const animated = useCountUp(Number(value) || 0, { start: !isLoading, duration: 900 });
+  const animated = useCountUp(Number(value) || 0, {
+    start: !isLoading,
+    duration: 900,
+  });
   return formatCurrency(animated);
 }
 
+const getStatusVariant = (status) => {
+  if (status === "completed") return "success";
+  if (status === "failed" || status === "cancelled") return "danger";
+  return "warning";
+};
+
 export default function DashboardPage() {
   const { user } = useAuthStore();
-  const { data: ordersData, isLoading } = useOrders({ limit: 5 });
+  const { data: ordersData, isLoading } = useOrders({ limit: 6 });
   const { data: statsData, isLoading: statsLoading } = useOrderStats();
   const { balance: walletBalance } = useWallet();
 
@@ -48,12 +57,10 @@ export default function DashboardPage() {
     totalRevenue: 0,
   };
 
-  // Generate payment link for customers
   const paymentLink = user?.paymentLinkCode
     ? `${window.location.origin}/buy/${user.paymentLinkCode}`
     : null;
 
-  // Generate sub-agent registration link (only for agents)
   const subAgentRegistrationLink =
     user?.paymentLinkCode && user?.role === "agent"
       ? `${window.location.origin}/register/${user.paymentLinkCode}`
@@ -62,360 +69,323 @@ export default function DashboardPage() {
   const copyPaymentLink = () => {
     if (paymentLink) {
       navigator.clipboard.writeText(paymentLink);
-      toast.success("Payment link copied!");
+      toast.success("Store link copied.");
     }
   };
 
   const copySubAgentLink = () => {
     if (subAgentRegistrationLink) {
       navigator.clipboard.writeText(subAgentRegistrationLink);
-      toast.success("Sub-agent registration link copied!");
+      toast.success("Sub-agent invite link copied.");
     }
   };
 
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case "completed":
-        return <CheckCircle className="w-4 h-4 text-action-500" />;
-      case "failed":
-        return <XCircle className="w-4 h-4 text-red-500" />;
-      case "pending":
-      case "processing":
-        return <Clock className="w-4 h-4 text-amber-500" />;
-      default:
-        return <Clock className="w-4 h-4 text-slate-400" />;
-    }
-  };
+  const firstName = user?.name?.split(" ")[0] || "there";
 
   return (
-    <div className="space-y-6">
-      {/* Page header */}
-      <div className="animate-fade-in-up">
-        <h1 className="text-2xl font-display font-bold text-slate-900">
-          {stats.totalOrders === 0
-            ? `Welcome${user?.name ? `, ${user.name.split(" ")[0]}` : ""}! Let's get you set up.`
-            : `Welcome back, ${user?.name?.split(" ")[0]}!`
-          }
-        </h1>
-        <p className="text-slate-600 mt-1">
-          {stats.totalOrders === 0
-            ? "Complete these quick steps to start making sales and earning commissions."
-            : "Here's what's happening with your sales today."
-          }
-        </p>
+    <div className="space-y-7">
+      {/* Page Header */}
+      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
+            {stats.totalOrders === 0
+              ? `Welcome, ${firstName}.`
+              : `Good to see you, ${firstName}.`}
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            {stats.totalOrders === 0
+              ? "Share your store link and set your prices to record your first sale."
+              : "Summary of your storefront sales, wallet balance, and recent orders."}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 flex-wrap">
+          <LusionPill to="/pricing" variant="white" className="py-2.5 px-5">
+            Set Prices
+          </LusionPill>
+          <LusionPill to="/withdrawals" variant="dark" className="py-2.5 px-5">
+            Withdraw Funds
+          </LusionPill>
+        </div>
       </div>
 
-      {/* Getting Started Guide for New Users */}
+      {/* Onboarding Guide for New Sellers */}
       {!statsLoading && stats.totalOrders === 0 && (
-        <Reveal as={Card} className="border border-brand-100 overflow-hidden p-0 mb-6 bg-white shadow-sm shadow-brand-100 rounded-2xl">
-          <div className="bg-linear-to-r from-brand-600 to-sky-600 p-5 text-white">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center shrink-0">
-                <Sparkles className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <h2 className="text-lg font-display font-bold">Getting Started Guide</h2>
-                <p className="text-brand-100 text-sm">Complete these steps to start earning</p>
-              </div>
+        <Reveal as={Card} className="p-6 sm:p-7 space-y-5">
+          <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#E4E6EF]">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
+                Quick setup
+              </p>
+              <h2 className="font-display text-xl font-normal text-black mt-0.5">
+                Start taking orders in three steps
+              </h2>
             </div>
           </div>
-          <div className="p-0 divide-y divide-slate-100">
-            <div className="p-4 sm:p-5 flex items-start gap-4 hover:bg-brand-50/50 transition-colors">
-              <div className="flex-shrink-0 w-8 h-8 rounded-full bg-brand-100 text-brand-600 flex items-center justify-center font-bold text-sm mt-0.5">1</div>
-              <div className="flex-grow">
-                <h3 className="font-semibold text-slate-900 flex items-center gap-2">Copy & Share Your Link <Copy className="w-4 h-4 text-slate-400" /></h3>
-                <p className="text-sm text-slate-600 mt-1">Copy your unique customer payment link below and share it with friends and customers.</p>
-                <div className="mt-3 flex items-center gap-2 sm:gap-3 flex-wrap">
-                  <div className="bg-slate-100 text-slate-800 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-mono truncate max-w-[200px] sm:max-w-xs border border-slate-200">
-                    {paymentLink}
-                  </div>
-                  <button onClick={copyPaymentLink} className="text-sm bg-brand-600 hover:bg-brand-700 text-white px-3 py-1.5 rounded-xl transition-colors flex items-center gap-1.5 shadow-xs">
-                    <Copy className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Copy Link</span><span className="sm:hidden">Copy</span>
-                  </button>
-                </div>
-              </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-5 rounded-[16px] bg-[#F0F1FA] space-y-3">
+              <span className="font-mono text-xs text-[#686E7E]">01</span>
+              <h3 className="font-medium text-black">Share your store link</h3>
+              <p className="text-xs text-[#686E7E] leading-relaxed">
+                Send your link to buyers on WhatsApp so they can pay with Mobile Money.
+              </p>
+              {paymentLink && (
+                <button
+                  type="button"
+                  onClick={copyPaymentLink}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-black text-white text-xs font-medium hover:bg-[#1A2FFB] transition-colors cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy store link
+                </button>
+              )}
             </div>
 
-            <div className="p-4 sm:p-5 flex items-start gap-4 hover:bg-brand-50/50 transition-colors">
-              <div className="flex-shrink-0 w-8 h-8 rounded-full bg-action-100 text-action-700 flex items-center justify-center font-bold text-sm mt-0.5">2</div>
-              <div className="flex-grow">
-                <h3 className="font-semibold text-slate-900 flex items-center gap-2">Set Your Custom Prices <Tag className="w-4 h-4 text-slate-400" /></h3>
-                <p className="text-sm text-slate-600 mt-1">Visit the pricing page to configure your selling prices and maximize your commission.</p>
-                <Link to="/pricing" className="mt-3 inline-flex items-center gap-1.5 text-sm bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-1.5 rounded-xl transition-colors shadow-xs">
-                  Go to Pricing <ChevronRight className="w-4 h-4" />
-                </Link>
-              </div>
+            <div className="p-5 rounded-[16px] bg-[#F0F1FA] space-y-3">
+              <span className="font-mono text-xs text-[#686E7E]">02</span>
+              <h3 className="font-medium text-black">Set your selling prices</h3>
+              <p className="text-xs text-[#686E7E] leading-relaxed">
+                Add your profit margin on MTN, Telecel, and AT bundles.
+              </p>
+              <Link
+                to="/pricing"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-black text-xs font-medium lusion-shadow hover:bg-[#1A2FFB] hover:text-white transition-colors"
+              >
+                <Tag className="w-3.5 h-3.5" />
+                Open pricing
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
 
-            <div className="p-4 sm:p-5 flex items-start gap-4 bg-slate-50/50">
-              <div className="flex-shrink-0 w-8 h-8 rounded-full border-2 border-dashed border-slate-300 text-slate-400 flex items-center justify-center font-bold text-sm mt-0.5">3</div>
-              <div className="flex-grow">
-                <h3 className="font-semibold text-slate-500">Wait For Your First Sale</h3>
-                <p className="text-sm text-slate-400 mt-1">Once a customer clicks your link and pays, this guide will disappear and your dashboard will come alive!</p>
-              </div>
+            <div className="p-5 rounded-[16px] bg-[#F0F1FA] space-y-3">
+              <span className="font-mono text-xs text-[#686E7E]">03</span>
+              <h3 className="font-medium text-black">Earn and withdraw</h3>
+              <p className="text-xs text-[#686E7E] leading-relaxed">
+                Commissions credit automatically after each paid order. Withdraw anytime.
+              </p>
             </div>
           </div>
         </Reveal>
       )}
 
-
-
-      {/* Links Section */}
-      <div className="space-y-4">
-        {/* Customer Payment Link */}
-        {paymentLink && (
-          <Reveal as={Card} className="bg-linear-to-r from-brand-700 to-brand-900 text-white p-6 rounded-2xl shadow-sm shadow-brand-200">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <ShoppingCart className="w-5 h-5" />
-                  <h3 className="font-semibold">Customer Payment Link</h3>
-                </div>
-                <p className="text-slate-300 text-sm">
-                  Share this link with customers to receive payments
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="bg-white/10 rounded-lg px-3 py-2 text-sm font-mono truncate max-w-xs">
-                  {paymentLink}
-                </div>
-                <button
-                  onClick={copyPaymentLink}
-                  className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-colors"
-                  title="Copy link"
-                >
-                  <Copy className="w-4 h-4" />
-                </button>
-                <a
-                  href={paymentLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-colors"
-                  title="Open link"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                </a>
-              </div>
-            </div>
-          </Reveal>
-        )}
-
-        {/* USSD Agent Code */}
-        {user?.agentCode && (
-          <Reveal as={Card} delay={100} className="bg-linear-to-r from-brand-900 to-slate-900 text-white p-6 rounded-2xl shadow-sm shadow-brand-200">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Phone className="w-5 h-5" />
-                  <h3 className="font-semibold">USSD Code</h3>
-                </div>
-                <p className="text-brand-200 text-sm">
-                  USSD code is now live! Dial *203*138# and enter your agent code to get started.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="bg-white/10 rounded-lg px-4 py-2 text-xl font-bold font-mono tracking-widest truncate max-w-xs">
-                  {user.agentCode}
-                </div>
-              </div>
-            </div>
-          </Reveal>
-        )}
-
-
-
-      </div>
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Reveal as={Card} className="p-5 rounded-2xl shadow-sm shadow-brand-100 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Total Orders</p>
-              <p className="text-2xl font-display font-bold text-slate-900 mt-1 tabular-nums">
-                <AnimatedNumber value={stats.totalOrders || 0} isLoading={statsLoading} />
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-brand-50 rounded-2xl flex items-center justify-center">
-              <ShoppingCart className="w-6 h-6 text-brand-600" />
-            </div>
-          </div>
-        </Reveal>
-
-        <Reveal as={Card} delay={80} className="p-5 rounded-2xl shadow-sm shadow-brand-100 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Total Revenue</p>
-              <p className="text-2xl font-display font-bold text-slate-900 mt-1 tabular-nums">
-                <AnimatedCurrency value={stats.totalRevenue || 0} isLoading={statsLoading} />
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-emerald-50 rounded-2xl flex items-center justify-center">
-              <TrendingUp className="w-6 h-6 text-action-600" />
-            </div>
-          </div>
-        </Reveal>
-
-        <Reveal as={Card} delay={160} className="p-5 rounded-2xl shadow-sm shadow-brand-100 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Wallet Balance</p>
-              <p className="text-2xl font-display font-bold text-slate-900 mt-1 tabular-nums">
-                <AnimatedCurrency value={walletBalance || 0} isLoading={false} />
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-emerald-50 rounded-2xl flex items-center justify-center">
-              <Wallet className="w-6 h-6 text-action-600" />
-            </div>
-          </div>
+      {/* 4 KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <Reveal as={Card} className="p-5 space-y-2.5">
+          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
+            Wallet balance
+          </p>
+          <p className="font-display text-3xl font-normal text-black tabular-nums leading-none">
+            <AnimatedCurrency value={walletBalance || 0} isLoading={false} />
+          </p>
           <Link
             to="/wallet"
-            className="text-sm text-brand-600 hover:text-brand-700 mt-3 inline-flex items-center gap-1"
+            className="text-xs text-[#686E7E] hover:text-black inline-block pt-0.5"
           >
-            View wallet <ArrowRight className="w-3 h-3" />
+            Ready for withdrawal
           </Link>
         </Reveal>
 
-        <Reveal as={Card} delay={240} className="p-5 rounded-2xl shadow-sm shadow-brand-100 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-slate-500">Pending Orders</p>
-              <p className="text-2xl font-display font-bold text-slate-900 mt-1 tabular-nums">
-                <AnimatedNumber value={stats.pendingOrders || 0} isLoading={statsLoading} />
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-amber-50 rounded-2xl flex items-center justify-center">
-              <Clock className="w-6 h-6 text-amber-600" />
-            </div>
-          </div>
+        <Reveal as={Card} delay={60} className="p-5 space-y-2.5">
+          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
+            Total orders
+          </p>
+          <p className="font-display text-3xl font-normal text-black tabular-nums leading-none">
+            <AnimatedNumber
+              value={stats.totalOrders || 0}
+              isLoading={statsLoading}
+            />
+          </p>
+          <p className="text-xs text-[#686E7E]">
+            {stats.completedOrders || 0} completed
+          </p>
+        </Reveal>
+
+        <Reveal as={Card} delay={120} className="p-5 space-y-2.5">
+          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
+            Total revenue
+          </p>
+          <p className="font-display text-3xl font-normal text-black tabular-nums leading-none">
+            <AnimatedCurrency
+              value={stats.totalRevenue || 0}
+              isLoading={statsLoading}
+            />
+          </p>
+          <p className="text-xs text-[#686E7E]">Gross sales on your link</p>
+        </Reveal>
+
+        <Reveal as={Card} delay={180} className="p-5 space-y-2.5">
+          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
+            Pending orders
+          </p>
+          <p className="font-display text-3xl font-normal text-black tabular-nums leading-none">
+            <AnimatedNumber
+              value={stats.pendingOrders || 0}
+              isLoading={statsLoading}
+            />
+          </p>
+          <p className="text-xs text-[#686E7E]">Awaiting completion</p>
         </Reveal>
       </div>
 
-      {/* Quick Actions */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <Reveal variant="scale">
-          <Link to="/bundles">
-            <Card className="p-5 hover:border-brand-200 hover:shadow-lg hover:shadow-brand-100 hover:-translate-y-1 transition-all duration-300 cursor-pointer group rounded-2xl">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-brand-50 rounded-2xl flex items-center justify-center group-hover:bg-brand-600 transition-colors">
-                  <Package className="w-6 h-6 text-brand-600 group-hover:text-white transition-colors" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-slate-900">Browse Bundles</h3>
-                  <p className="text-sm text-slate-500">
-                    View available data bundles
-                  </p>
-                </div>
+      {/* Storefront Link, USSD Code, and Sub-Agent Invite Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {paymentLink && (
+          <Reveal as={Card} className="p-6 bg-black text-white">
+            <div className="flex items-start justify-between gap-4 mb-4">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#9BA0AE]">
+                  Customer store link
+                </p>
+                <p className="text-sm text-white/80 mt-1">
+                  Share this link with buyers to receive instant orders.
+                </p>
               </div>
-            </Card>
-          </Link>
-        </Reveal>
+              <a
+                href={paymentLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-2 rounded-full bg-white/10 text-white hover:bg-white hover:text-black transition-colors shrink-0"
+                title="Open store link"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="flex-1 min-w-[200px] px-4 py-2.5 rounded-[12px] bg-white/10 font-mono text-xs text-white truncate">
+                {paymentLink}
+              </div>
+              <button
+                type="button"
+                onClick={copyPaymentLink}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white text-black text-xs font-medium hover:bg-[#1A2FFB] hover:text-white transition-colors cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Copy link
+              </button>
+            </div>
+          </Reveal>
+        )}
 
-        <Reveal variant="scale" delay={80}>
-          <Link to="/orders">
-            <Card className="p-5 hover:border-brand-200 hover:shadow-lg hover:shadow-brand-100 hover:-translate-y-1 transition-all duration-300 cursor-pointer group rounded-2xl">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-brand-50 rounded-2xl flex items-center justify-center group-hover:bg-brand-600 transition-colors">
-                  <ShoppingCart className="w-6 h-6 text-brand-600 group-hover:text-white transition-colors" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-slate-900">View Orders</h3>
-                  <p className="text-sm text-slate-500">
-                    Track your order history
-                  </p>
-                </div>
+        <div className="grid grid-cols-1 gap-4">
+          {user?.agentCode && (
+            <Reveal as={Card} className="p-6 flex items-center justify-between gap-4">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
+                  USSD Agent Code
+                </p>
+                <p className="text-sm text-[#181A20] mt-1">
+                  Dial <span className="font-mono font-medium text-black">*203*138#</span> and enter your code.
+                </p>
               </div>
-            </Card>
-          </Link>
-        </Reveal>
+              <div className="px-4 py-2.5 rounded-[12px] bg-[#F0F1FA] font-mono text-lg font-medium text-black tracking-widest flex items-center gap-2">
+                <Phone className="w-4 h-4 text-[#686E7E]" />
+                {user.agentCode}
+              </div>
+            </Reveal>
+          )}
 
-        <Reveal variant="scale" delay={160}>
-          <Link to="/withdrawals">
-            <Card className="p-5 hover:border-brand-200 hover:shadow-lg hover:shadow-brand-100 hover:-translate-y-1 transition-all duration-300 cursor-pointer group rounded-2xl">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-emerald-50 rounded-2xl flex items-center justify-center group-hover:bg-action-600 transition-colors">
-                  <Wallet className="w-6 h-6 text-action-600 group-hover:text-white transition-colors" />
-                </div>
-                <div>
-                  <h3 className="font-semibold text-slate-900">Withdraw Funds</h3>
-                  <p className="text-sm text-slate-500">Cash out your earnings</p>
-                </div>
+          {subAgentRegistrationLink && (
+            <Reveal as={Card} className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
+                  Sub-agent invite link
+                </p>
+                <p className="font-mono text-xs text-black truncate mt-1">
+                  {subAgentRegistrationLink}
+                </p>
               </div>
-            </Card>
-          </Link>
-        </Reveal>
+              <button
+                type="button"
+                onClick={copySubAgentLink}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#F0F1FA] text-black text-xs font-medium hover:bg-black hover:text-white transition-colors cursor-pointer shrink-0"
+              >
+                <Users className="w-3.5 h-3.5" />
+                Copy invite
+              </button>
+            </Reveal>
+          )}
+        </div>
       </div>
 
-      {/* Recent Orders */}
-      <Reveal as={Card} className="rounded-2xl shadow-sm shadow-brand-100">
-        <div className="p-5 border-b border-slate-100">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display font-semibold text-slate-900">Recent Orders</h2>
-            <Link
-              to="/orders"
-              className="text-sm text-brand-600 hover:text-brand-700 inline-flex items-center gap-1"
-            >
-              View all <ArrowRight className="w-3 h-3" />
-            </Link>
-          </div>
+      {/* Recent Orders Fixed-Aligned Table */}
+      <Reveal as={Card} className="p-6 sm:p-7">
+        <div className="flex items-center justify-between gap-4 mb-5">
+          <h2 className="font-display text-xl font-normal text-black">
+            Recent orders
+          </h2>
+          <Link
+            to="/orders"
+            className="font-mono text-[11px] font-medium uppercase tracking-[0.06em] text-black hover:text-[#1A2FFB] transition-colors"
+          >
+            View all orders
+          </Link>
         </div>
 
         {isLoading ? (
-          <div className="p-8 text-center text-slate-500">
-            Loading orders...
+          <div className="py-10 text-center text-sm text-[#686E7E]">
+            Loading recent orders...
           </div>
         ) : orders.length === 0 ? (
-          <div className="p-10 text-center">
-            <div className="w-16 h-16 bg-brand-50 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Package className="w-8 h-8 text-brand-500" />
+          <div className="py-12 text-center">
+            <div className="w-12 h-12 rounded-full bg-[#F0F1FA] flex items-center justify-center mx-auto mb-3">
+              <Package className="w-5 h-5 text-[#686E7E]" />
             </div>
-            <h3 className="text-lg font-display font-semibold text-slate-900">No orders yet</h3>
-            <p className="text-slate-500 mt-1 max-w-sm mx-auto">
-              Share your payment link with customers to get your first order! It will automatically appear here.
+            <p className="font-display text-lg text-black">No orders yet</p>
+            <p className="text-sm text-[#686E7E] mt-1 max-w-sm mx-auto">
+              Share your store link with customers to start receiving orders here.
             </p>
-            {paymentLink && (
-              <button
-                onClick={copyPaymentLink}
-                className="mt-6 inline-flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white px-5 py-2.5 rounded-xl font-medium transition-colors shadow-sm hover:shadow-md cursor-pointer"
-              >
-                <Copy className="w-4 h-4" /> Copy My Link
-              </button>
-            )}
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
-            {orders.map((order, i) => (
-              <Reveal
-                key={order.id}
-                delay={Math.min(i * 60, 300)}
-                className="p-4 flex items-center justify-between hover:bg-brand-50/50"
-              >
-                <div className="flex items-center gap-3">
-                  {getStatusIcon(order.status)}
-                  <div>
-                    <p className="font-medium text-slate-900">
-                      {order.bundle
-                        ? `${order.bundle.network} ${order.bundle.volume}`
-                        : "Data Bundle"}
-                    </p>
-                    <p className="text-sm text-slate-500">
-                      {order.customerPhone} • {formatDate(order.createdAt)}
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="font-medium text-slate-900">
-                    {formatCurrency(order.pricePaid)}
-                  </p>
-                  <p
-                    className={`text-xs capitalize ${ORDER_STATUSES[order.status]?.color || "text-slate-500"
-                      }`}
-                  >
-                    {order.status}
-                  </p>
-                </div>
-              </Reveal>
-            ))}
+          <div className="overflow-x-auto">
+            <table className="lusion-table">
+              <thead>
+                <tr>
+                  <th className="text-left">Order ID</th>
+                  <th className="text-left">Network</th>
+                  <th className="text-left">Recipient</th>
+                  <th className="text-left">Bundle</th>
+                  <th className="text-center">Status</th>
+                  <th className="text-right">Amount</th>
+                  <th className="text-right">Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order.id}>
+                    <td className="font-mono text-xs font-medium text-black">
+                      {order.id.slice(0, 8)}
+                    </td>
+                    <td>
+                      <CarrierLogo
+                        network={order.bundle?.network}
+                        size="sm"
+                      />
+                    </td>
+                    <td className="font-mono text-xs text-[#181A20]">
+                      {order.customerPhone}
+                    </td>
+                    <td className="text-[#181A20]">
+                      {order.bundle?.volume || "Data bundle"}
+                    </td>
+                    <td className="text-center">
+                      <Badge
+                        variant={getStatusVariant(order.status)}
+                        size="sm"
+                      >
+                        {ORDER_STATUSES[order.status]?.label || order.status}
+                      </Badge>
+                    </td>
+                    <td className="text-right font-mono font-medium text-black tabular-nums">
+                      {formatCurrency(order.pricePaid)}
+                    </td>
+                    <td className="text-right font-mono text-xs text-[#686E7E] whitespace-nowrap">
+                      {formatDate(order.createdAt)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </Reveal>

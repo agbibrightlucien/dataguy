@@ -1,26 +1,23 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { adminApi } from "../../api";
 import {
   Card,
   Button,
   Input,
   Modal,
+  Badge,
   SkeletonTable,
   EmptyState,
 } from "../../components/ui";
-import { formatDate, formatCurrency } from "../../utils/formatters";
+import { formatDate } from "../../utils/formatters";
 import {
-  Video,
   Search,
   Download,
   Users,
-  CheckCircle2,
-  Clock,
   DollarSign,
   Settings,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
   Tag,
 } from "lucide-react";
 import toast from "react-hot-toast";
@@ -127,9 +124,9 @@ export default function AdminEventsPage() {
 
     downloadCsv(
       rows,
-      `ai-masterclass-attendees-${new Date().toISOString().slice(0, 10)}.csv`,
+      `ai-masterclass-attendees-${new Date().toISOString().slice(0, 10)}.csv`
     );
-    toast.success("Attendee list exported to CSV!");
+    toast.success("Attendee list exported to CSV");
   };
 
   const handleSaveSettings = async (e) => {
@@ -137,7 +134,7 @@ export default function AdminEventsPage() {
     setSavingSettings(true);
     try {
       await adminApi.updateEvent("ai-video-masterclass", eventSettings);
-      toast.success("Event settings updated successfully!");
+      toast.success("Event settings updated");
       setEditModalOpen(false);
       fetchRegistrations();
     } catch (err) {
@@ -156,129 +153,121 @@ export default function AdminEventsPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Video className="w-6 h-6 text-brand-600" />
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#686E7E]">
+            Events
+          </p>
+          <h1 className="text-3xl font-normal tracking-[-0.03em] text-black mt-1">
             AI Video Masterclass
           </h1>
-          <p className="text-slate-600 text-sm mt-1">
-            View registered participants, manage WhatsApp invite link, and track revenue.
+          <p className="text-sm text-[#686E7E] mt-1">
+            View registered participants, manage the WhatsApp invite link, and track ticket sales.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setEditModalOpen(true)}
-            className="flex items-center gap-2 rounded-xl bg-white border border-slate-200 text-slate-700 px-4 py-2 text-sm font-medium hover:bg-slate-50 transition shadow-sm"
-          >
-            <Settings className="w-4 h-4 text-slate-500" />
-            <span>Event Settings</span>
-          </button>
-          <button
+        <div className="flex items-center gap-2.5">
+          <Button variant="outline" onClick={() => setEditModalOpen(true)}>
+            <Settings className="w-4 h-4 mr-1.5" />
+            Event Settings
+          </Button>
+          <Button
             onClick={handleExport}
             disabled={!data?.registrations?.length}
-            className="flex items-center gap-2 rounded-xl bg-brand-600 text-white px-4 py-2 text-sm font-medium hover:bg-brand-700 transition shadow-sm disabled:opacity-50"
           >
-            <Download className="w-4 h-4" />
-            <span>Export CSV</span>
-          </button>
+            <Download className="w-4 h-4 mr-1.5" />
+            Export CSV
+          </Button>
         </div>
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Confirmed Attendees
-              </p>
-              <h3 className="text-3xl font-bold text-slate-900 mt-1">
-                {stats.confirmedParticipants}
-              </h3>
-              <p className="text-xs text-slate-500 mt-1">
-                {stats.totalRegistrations} total initiated
-              </p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
-              <Users className="w-6 h-6" />
-            </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+        <Card className="p-6">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#686E7E]">
+              Confirmed Attendees
+            </p>
+            <Users className="w-4 h-4 text-[#686E7E]" />
           </div>
+          <h3 className="text-3xl font-mono font-medium text-black">
+            {stats.confirmedParticipants}
+          </h3>
+          <p className="text-xs text-[#686E7E] mt-1.5">
+            {stats.totalRegistrations} total initiated
+          </p>
         </Card>
 
-        <Card className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Total Revenue
-              </p>
-              <h3 className="text-3xl font-bold text-slate-900 mt-1">
-                GH₵ {stats.totalRevenue.toFixed(2)}
-              </h3>
-              <p className="text-xs text-emerald-600 font-medium mt-1">
-                Verified Paystack earnings
-              </p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center text-violet-600">
-              <DollarSign className="w-6 h-6" />
-            </div>
+        <Card className="p-6 bg-black text-white">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#A0A5B5]">
+              Total Revenue
+            </p>
+            <DollarSign className="w-4 h-4 text-[#4ADE80]" />
           </div>
+          <h3 className="text-3xl font-mono font-medium text-white">
+            GHS {stats.totalRevenue.toFixed(2)}
+          </h3>
+          <p className="text-xs text-[#A0A5B5] mt-1.5">
+            Verified Paystack earnings
+          </p>
         </Card>
 
-        <Card className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Ticket Price
-              </p>
-              <h3 className="text-3xl font-bold text-slate-900 mt-1">
-                GH₵ {(data?.event?.price || 20).toFixed(2)}
-              </h3>
-              <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                <span className={`w-2 h-2 rounded-full ${data?.event?.isActive ? "bg-emerald-500" : "bg-slate-400"}`}></span>
-                <span>{data?.event?.isActive ? "Registration Active" : "Registration Closed"}</span>
-              </p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
-              <Tag className="w-6 h-6" />
-            </div>
+        <Card className="p-6">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#686E7E]">
+              Ticket Price
+            </p>
+            <Tag className="w-4 h-4 text-[#686E7E]" />
           </div>
+          <h3 className="text-3xl font-mono font-medium text-black">
+            GHS {(data?.event?.price || 20).toFixed(2)}
+          </h3>
+          <p className="text-xs text-[#686E7E] mt-1.5 flex items-center gap-1.5">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                data?.event?.isActive ? "bg-[#15803D]" : "bg-[#686E7E]"
+              }`}
+            />
+            <span>
+              {data?.event?.isActive
+                ? "Registration Active"
+                : "Registration Closed"}
+            </span>
+          </p>
         </Card>
       </div>
 
       {/* Filter & Search */}
-      <Card className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-sm">
-        <div className="flex flex-col sm:flex-row gap-4 justify-between items-center">
+      <Card className="p-4">
+        <div className="flex flex-col sm:flex-row gap-3 justify-between items-center">
           <form
             onSubmit={handleSearchSubmit}
-            className="flex items-center gap-2 w-full sm:w-80"
+            className="flex items-center gap-2.5 w-full sm:w-96"
           >
             <div className="relative w-full">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#686E7E]" />
               <input
                 type="text"
-                placeholder="Search by name, phone, ref..."
+                placeholder="Search by name, phone, or ref..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition"
+                className="w-full h-11 pl-10 pr-4 bg-[#F0F1FA] rounded-[12px] text-sm text-black placeholder:text-[#686E7E] focus:outline-none focus:ring-2 focus:ring-black/15"
               />
             </div>
-            <Button type="submit" variant="secondary" size="sm">
+            <Button type="submit" size="sm">
               Search
             </Button>
           </form>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-xs font-medium text-slate-500">Status:</span>
             <select
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="bg-slate-50 border border-slate-200 text-slate-700 text-sm rounded-xl px-3 py-2 focus:outline-none focus:bg-white focus:border-brand-500"
+              className="h-11 bg-[#F0F1FA] text-black text-sm rounded-[12px] px-4 focus:outline-none focus:ring-2 focus:ring-black/15 w-full sm:w-auto"
             >
               <option value="">All Registrations</option>
               <option value="confirmed">Confirmed (Paid)</option>
@@ -290,7 +279,7 @@ export default function AdminEventsPage() {
       </Card>
 
       {/* Registrations Table */}
-      <Card className="overflow-hidden rounded-2xl bg-white border border-slate-200/80 shadow-sm">
+      <Card className="overflow-hidden">
         {loading ? (
           <div className="p-6">
             <SkeletonTable rows={5} columns={6} />
@@ -298,65 +287,50 @@ export default function AdminEventsPage() {
         ) : !data?.registrations?.length ? (
           <div className="py-12">
             <EmptyState
-              icon={Users}
-              title="No Registrations Found"
-              description="No participants match your current filter or search criteria."
+              icon="users"
+              title="No registrations found"
+              description="No participants match your current filter or search."
             />
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-700">
-              <thead className="bg-slate-50/80 text-xs uppercase font-semibold text-slate-500 border-b border-slate-200">
+            <table className="lusion-table w-full text-left text-sm whitespace-nowrap">
+              <thead>
                 <tr>
-                  <th className="px-6 py-4">Attendee</th>
-                  <th className="px-6 py-4">WhatsApp Phone</th>
-                  <th className="px-6 py-4">Amount</th>
-                  <th className="px-6 py-4">Reference</th>
-                  <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4">Date Registered</th>
+                  <th>Attendee</th>
+                  <th>WhatsApp Phone</th>
+                  <th className="text-right">Amount</th>
+                  <th>Reference</th>
+                  <th>Status</th>
+                  <th>Registered</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
+              <tbody>
                 {data.registrations.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="hover:bg-slate-50/70 transition-colors"
-                  >
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-slate-900">
-                        {r.fullName}
-                      </div>
+                  <tr key={r.id}>
+                    <td>
+                      <div className="font-medium text-black">{r.fullName}</div>
                       {r.email && (
-                        <div className="text-xs text-slate-500">{r.email}</div>
+                        <div className="text-xs text-[#686E7E]">{r.email}</div>
                       )}
                     </td>
-                    <td className="px-6 py-4 font-mono text-sm text-slate-800">
-                      {r.phone}
+                    <td className="font-mono text-xs text-black">{r.phone}</td>
+                    <td className="text-right font-mono font-medium text-black">
+                      GHS {r.amountPaid.toFixed(2)}
                     </td>
-                    <td className="px-6 py-4 font-bold text-slate-900">
-                      GH₵ {r.amountPaid.toFixed(2)}
-                    </td>
-                    <td className="px-6 py-4 font-mono text-xs text-slate-500">
+                    <td className="font-mono text-xs text-[#686E7E]">
                       {r.paymentReference}
                     </td>
-                    <td className="px-6 py-4">
+                    <td>
                       {r.status === "confirmed" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          Confirmed
-                        </span>
+                        <Badge variant="success">Confirmed</Badge>
                       ) : r.status === "pending" ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                          <Clock className="w-3.5 h-3.5 text-amber-600" />
-                          Pending
-                        </span>
+                        <Badge variant="warning">Pending</Badge>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-                          Failed
-                        </span>
+                        <Badge variant="danger">Failed</Badge>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-xs text-slate-500">
+                    <td className="text-xs font-mono text-[#686E7E]">
                       {formatDate(r.createdAt)}
                     </td>
                   </tr>
@@ -366,15 +340,15 @@ export default function AdminEventsPage() {
           </div>
         )}
 
-        {/* Pagination */}
         {data?.pagination && data.pagination.totalPages > 1 && (
-          <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 bg-slate-50/50">
+          <div className="px-6 py-4 border-t border-[#E4E6EF] flex items-center justify-between text-xs font-mono text-[#686E7E]">
             <div>
-              Showing page {data.pagination.page} of {data.pagination.totalPages} ({data.pagination.total} total registrations)
+              Page {data.pagination.page} of {data.pagination.totalPages} (
+              {data.pagination.total} total)
             </div>
             <div className="flex items-center gap-2">
               <Button
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 disabled={page <= 1}
                 onClick={() => setPage(page - 1)}
@@ -382,7 +356,7 @@ export default function AdminEventsPage() {
                 <ChevronLeft className="w-4 h-4" />
               </Button>
               <Button
-                variant="secondary"
+                variant="outline"
                 size="sm"
                 disabled={page >= data.pagination.totalPages}
                 onClick={() => setPage(page + 1)}
@@ -394,7 +368,6 @@ export default function AdminEventsPage() {
         )}
       </Card>
 
-      {/* Edit Event Settings Modal */}
       {editModalOpen && (
         <Modal
           isOpen={editModalOpen}
@@ -403,7 +376,7 @@ export default function AdminEventsPage() {
         >
           <form onSubmit={handleSaveSettings} className="space-y-4 pt-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-[11px] font-mono uppercase tracking-[0.08em] text-[#686E7E] mb-1.5">
                 Event Title
               </label>
               <Input
@@ -417,7 +390,7 @@ export default function AdminEventsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-[11px] font-mono uppercase tracking-[0.08em] text-[#686E7E] mb-1.5">
                 WhatsApp Group Invite Link
               </label>
               <Input
@@ -432,14 +405,14 @@ export default function AdminEventsPage() {
                 }
                 required
               />
-              <span className="text-[11px] text-slate-500 mt-1 block">
-                This WhatsApp link is automatically presented to attendees right after their 20 GHS payment is confirmed.
+              <span className="text-xs text-[#686E7E] mt-1.5 block">
+                Shown to attendees right after payment confirmation.
               </span>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Ticket Price (GH₵)
+              <label className="block text-[11px] font-mono uppercase tracking-[0.08em] text-[#686E7E] mb-1.5">
+                Ticket Price (GHS)
               </label>
               <Input
                 type="number"
@@ -453,7 +426,7 @@ export default function AdminEventsPage() {
               />
             </div>
 
-            <div className="flex items-center gap-2 pt-2">
+            <label className="flex items-center gap-2.5 pt-2 text-sm text-black cursor-pointer">
               <input
                 type="checkbox"
                 id="isActiveToggle"
@@ -464,30 +437,20 @@ export default function AdminEventsPage() {
                     isActive: e.target.checked,
                   })
                 }
-                className="rounded border-slate-300 text-brand-600 focus:ring-brand-500 w-4 h-4"
+                className="accent-black w-4 h-4 rounded"
               />
-              <label
-                htmlFor="isActiveToggle"
-                className="text-sm font-medium text-slate-800 cursor-pointer"
-              >
-                Registration Open (Active)
-              </label>
-            </div>
+              Registration Open (Active)
+            </label>
 
-            <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+            <div className="flex justify-end gap-2.5 pt-4 border-t border-[#E4E6EF]">
               <Button
                 type="button"
-                variant="secondary"
+                variant="outline"
                 onClick={() => setEditModalOpen(false)}
               >
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={savingSettings}
-                className="bg-brand-600 hover:bg-brand-700 text-white"
-              >
+              <Button type="submit" variant="primary" disabled={savingSettings}>
                 {savingSettings ? "Saving..." : "Save Settings"}
               </Button>
             </div>

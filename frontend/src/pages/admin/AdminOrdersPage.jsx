@@ -2,28 +2,69 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Search,
-  ShoppingCart,
   ChevronLeft,
   ChevronRight,
   Eye,
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Filter,
   Send,
   Loader2,
   Check,
   RefreshCw,
-  ShieldCheck,
-  ShieldAlert,
-  RotateCcw,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { Card, Badge, Button, Modal, EmptyState, SkeletonTable, Reveal } from "../../components/ui";
+import {
+  Card,
+  Badge,
+  Button,
+  Modal,
+  EmptyState,
+  SkeletonTable,
+  Reveal,
+  CarrierLogo,
+} from "../../components/ui";
 import { adminApi, paymentsApi } from "../../api";
 import { formatCurrency, formatDateTime } from "../../utils/formatters";
 import { NETWORKS } from "../../utils/constants";
+
+const getStatusBadge = (status) => {
+  switch (status) {
+    case "completed":
+      return (
+        <Badge variant="success" size="sm">
+          Delivered
+        </Badge>
+      );
+    case "failed":
+      return (
+        <Badge variant="danger" size="sm">
+          Failed
+        </Badge>
+      );
+    case "cancelled":
+      return (
+        <Badge variant="secondary" size="sm">
+          Cancelled
+        </Badge>
+      );
+    case "payment_confirmed":
+      return (
+        <Badge variant="success" size="sm">
+          Paid
+        </Badge>
+      );
+    case "processing":
+      return (
+        <Badge variant="warning" size="sm">
+          Processing
+        </Badge>
+      );
+    default:
+      return (
+        <Badge variant="warning" size="sm">
+          {status || "Pending"}
+        </Badge>
+      );
+  }
+};
 
 export default function AdminOrdersPage() {
   const [activeTab, setActiveTab] = useState("orders");
@@ -63,7 +104,6 @@ export default function AdminOrdersPage() {
       }),
   });
 
-  // Hubnet refunds query (admin only - loaded when Refunds tab is open)
   const {
     data: refundsData,
     isLoading: refundsLoading,
@@ -80,19 +120,18 @@ export default function AdminOrdersPage() {
     try {
       const fresh = await adminApi.getHubnetRefunds({ refresh: true });
       queryClient.setQueryData(["admin", "hubnet-refunds"], fresh);
-      toast.success("Hubnet refunds refreshed!");
+      toast.success("Hubnet refunds refreshed.");
     } catch (err) {
       toast.error(
         err.message ||
           err.response?.data?.message ||
-          "Failed to refresh Hubnet refunds",
+          "Failed to refresh Hubnet refunds."
       );
     } finally {
       setIsRefreshingRefunds(false);
     }
   };
 
-  // Mutation for admin MTN number verification (lookup bar & per-order quick verify)
   const verifyMtnMutation = useMutation({
     mutationFn: ({ number, refresh = false }) =>
       adminApi.verifyMtnNumber(number, { refresh }),
@@ -101,9 +140,7 @@ export default function AdminOrdersPage() {
       setVerifyingPhone(String(number).replace(/\D/g, ""));
     },
     onSuccess: (res, variables) => {
-      if (variables.fromLookupBar) {
-        setMtnLookupResult(res);
-      }
+      if (variables.fromLookupBar) setMtnLookupResult(res);
       if (
         selectedOrder &&
         selectedOrder.customerPhone &&
@@ -118,28 +155,26 @@ export default function AdminOrdersPage() {
       }
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       if (res.verified) {
-        toast.success(`${res.number} is Verified on MTN!`);
+        toast.success(`${res.number} is verified on MTN.`);
       } else {
-        toast(`${res.number} status: ${res.status}`, { icon: "⚠️" });
+        toast(`${res.number} status: ${res.status}`);
       }
     },
     onError: (error) => {
       toast.error(
         error.message ||
           error.response?.data?.message ||
-          "Failed to verify MTN number",
+          "Failed to verify MTN number."
       );
     },
-    onSettled: () => {
-      setVerifyingPhone(null);
-    },
+    onSettled: () => setVerifyingPhone(null),
   });
 
   const handleMtnLookupSubmit = (e, refresh = false) => {
     e?.preventDefault();
     const cleaned = mtnLookupPhone.trim();
     if (!cleaned) {
-      toast.error("Please enter an MTN phone number to verify");
+      toast.error("Enter an MTN phone number to verify.");
       return;
     }
     verifyMtnMutation.mutate({
@@ -149,21 +184,19 @@ export default function AdminOrdersPage() {
     });
   };
 
-  // Mutation for fulfilling orders
   const fulfillMutation = useMutation({
     mutationFn: (orderId) => adminApi.fulfillOrder(orderId),
     retry: false,
-    onSuccess: (data) => {
-      if (data?.order?.status === "completed") {
+    onSuccess: (res) => {
+      if (res?.order?.status === "completed") {
         toast.success(
-          "Order was already delivered on Hubnet and has been marked completed!",
+          "Order was already delivered on Hubnet and has been marked completed."
         );
       } else {
         toast.success(
-          "Order sent to delivery provider! Awaiting delivery confirmation.",
+          "Order sent to delivery provider. Awaiting confirmation."
         );
       }
-      // Invalidate orders query to refresh the list
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       setShowOrderModal(false);
     },
@@ -171,51 +204,23 @@ export default function AdminOrdersPage() {
       const errorMessage =
         error.message ||
         error.response?.data?.message ||
-        "Failed to fulfill order";
+        "Failed to fulfill order.";
       const lower = errorMessage.toLowerCase();
-
-      // Provide user-friendly error messages
       let displayMessage = errorMessage;
       if (lower.includes("insufficient") || lower.includes("low balance")) {
         displayMessage =
-          "Hubnet balance is insufficient. Please top up your Hubnet wallet and try again.";
-      } else if (lower.includes("invalid network")) {
-        displayMessage =
-          "Invalid network. This bundle's network is not supported by Hubnet.";
-      } else if (
-        lower.includes("invalid volume") ||
-        lower.includes("invalid data volume")
-      ) {
-        displayMessage =
-          "Invalid data volume. Please check the bundle configuration.";
-      } else if (
-        lower.includes("hubnet_api_key") ||
-        lower.includes("authentication failed")
-      ) {
-        displayMessage =
-          "Hubnet API key is missing or invalid. Please check server configuration.";
-      } else if (lower.includes("rate limit")) {
-        displayMessage =
-          "Hubnet rate limit reached. Please wait a minute and try again.";
+          "Hubnet balance is insufficient. Top up your Hubnet wallet and try again.";
       } else if (lower.includes("duplicate")) {
         displayMessage =
-          "Duplicate Hubnet reference. Use 'Check Live Hubnet Status' to verify this order before retrying.";
-      } else if (
-        lower.includes("timeout") ||
-        lower.includes("timed out") ||
-        lower.includes("econnrefused") ||
-        lower.includes("network error") ||
-        lower.includes("cannot reach")
-      ) {
+          "Duplicate Hubnet reference. Check live Hubnet status before retrying.";
+      } else if (lower.includes("timeout") || lower.includes("network error")) {
         displayMessage =
-          "Could not connect to Hubnet. Please check live status before retrying.";
+          "Could not reach Hubnet. Check live status before retrying.";
       }
-
       toast.error(displayMessage, { duration: 5000 });
     },
   });
 
-  // Mutation for checking live Hubnet transaction status & syncing stuck orders
   const checkHubnetStatusMutation = useMutation({
     mutationFn: (orderId) =>
       adminApi.checkHubnetOrderStatus(orderId, { live: true, sync: true }),
@@ -225,7 +230,11 @@ export default function AdminOrdersPage() {
       const updatedOrder = res?.order;
       const liveStatus = res?.liveStatus;
 
-      if (updatedOrder && selectedOrder && updatedOrder.status !== selectedOrder.status) {
+      if (
+        updatedOrder &&
+        selectedOrder &&
+        updatedOrder.status !== selectedOrder.status
+      ) {
         setSelectedOrder((prev) => ({
           ...prev,
           status: updatedOrder.status,
@@ -236,75 +245,73 @@ export default function AdminOrdersPage() {
         queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
         toast.success(`Synced from Hubnet: order is now ${updatedOrder.status}.`);
       } else if (res?.liveError) {
-        toast.error(`Hubnet status check failed: ${res.liveError}`);
+        toast.error(`Hubnet check failed: ${res.liveError}`);
       } else if (liveStatus?.notFound) {
-        toast("Transaction not found on Hubnet.", { icon: "⚠️" });
+        toast("Transaction not found on Hubnet.");
       } else {
-        const label =
-          liveStatus?.rawStatus || liveStatus?.normalizedStatus || "checked";
-        toast(`Hubnet live status: ${label}`, { icon: "ℹ️" });
+        toast(
+          `Hubnet live status: ${
+            liveStatus?.rawStatus || liveStatus?.normalizedStatus || "checked"
+          }`
+        );
       }
     },
     onError: (error) => {
       toast.error(
         error.message ||
           error.response?.data?.message ||
-          "Failed to check Hubnet status",
+          "Failed to check Hubnet status."
       );
     },
   });
 
-  // Mutation for marking orders as completed
   const completeMutation = useMutation({
     mutationFn: (orderId) => adminApi.markOrderCompleted(orderId),
     onSuccess: () => {
-      toast.success("Order marked as completed!");
+      toast.success("Order marked as completed.");
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
       setShowOrderModal(false);
     },
     onError: (error) => {
-      const errorMessage =
+      toast.error(
         error.response?.data?.message ||
-        error.message ||
-        "Failed to mark order as completed";
-      toast.error(errorMessage, { duration: 5000 });
+          error.message ||
+          "Failed to mark order as completed."
+      );
     },
   });
 
-  // Mutation for updating order status to any status
   const updateStatusMutation = useMutation({
-    mutationFn: ({ orderId, status }) => adminApi.updateOrderStatus(orderId, status),
-    onSuccess: (data) => {
-      toast.success("Order status updated successfully!");
+    mutationFn: ({ orderId, status }) =>
+      adminApi.updateOrderStatus(orderId, status),
+    onSuccess: (res) => {
+      toast.success("Order status updated.");
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
-      if (data?.data?.order) {
-        setSelectedOrder(data.data.order);
-        setStatusUpdateValue(data.data.order.status);
-      } else if (data?.order) {
-        setSelectedOrder(data.order);
-        setStatusUpdateValue(data.order.status);
+      const updated = res?.data?.order || res?.order;
+      if (updated) {
+        setSelectedOrder(updated);
+        setStatusUpdateValue(updated.status);
       }
     },
     onError: (error) => {
-      const errorMessage =
+      toast.error(
         error.response?.data?.message ||
-        error.message ||
-        "Failed to update order status";
-      toast.error(errorMessage, { duration: 5000 });
+          error.message ||
+          "Failed to update order status."
+      );
     },
   });
 
-  // Mutation for force-verifying payment (for Moolre stuck pending orders)
   const forceVerifyMutation = useMutation({
     mutationFn: (orderId) => paymentsApi.forceVerify(orderId),
-    onSuccess: (data) => {
-      const result = data?.data;
+    onSuccess: (res) => {
+      const result = res?.data;
       if (result?.confirmed) {
-        toast.success("Payment verified! Order confirmed and sent to Hubnet.");
+        toast.success("Payment verified. Order sent to Hubnet.");
       } else if (result?.reason === "Payment not completed") {
-        toast("Payment not yet detected by Moolre. Try again in a minute.", { icon: "⏳" });
+        toast("Payment not yet confirmed by Moolre. Try again shortly.");
       } else {
-        toast.success(result?.reason || "Verification check complete.");
+        toast.success(result?.reason || "Verification complete.");
       }
       queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
     },
@@ -313,7 +320,6 @@ export default function AdminOrdersPage() {
     },
   });
 
-  // API client returns response.data directly: { success, orders, pagination }
   const orders = data?.orders || [];
   const pagination = data?.pagination || {
     page: 1,
@@ -321,159 +327,54 @@ export default function AdminOrdersPage() {
     total: 0,
   };
 
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case "completed":
-        return <CheckCircle className="w-4 h-4 text-action-500" />;
-      case "failed":
-        return <XCircle className="w-4 h-4 text-red-500" />;
-      case "pending":
-        return <Clock className="w-4 h-4 text-amber-500" />;
-      case "payment_confirmed":
-        return <CheckCircle className="w-4 h-4 text-action-500" />;
-      case "processing":
-        return <AlertCircle className="w-4 h-4 text-brand-500" />;
-      default:
-        return <Clock className="w-4 h-4 text-slate-400" />;
+  const renderMtnCell = (order) => {
+    if (order?.bundle?.network !== "MTN") {
+      return (
+        <span className="font-mono text-[11px] text-[#9BA0AE]">Not MTN</span>
+      );
     }
-  };
-
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case "completed":
-        return <Badge variant="success">Completed</Badge>;
-      case "failed":
-        return <Badge variant="danger">Failed</Badge>;
-      case "pending":
-        return <Badge variant="warning">Pending</Badge>;
-      case "payment_confirmed":
-        return <Badge variant="success">Payment Confirmed</Badge>;
-      case "processing":
-        return <Badge variant="primary">Processing</Badge>;
-      default:
-        return <Badge>{status}</Badge>;
-    }
-  };
-
-  const getNetworkBadge = (network) => {
-    switch (network) {
-      case "MTN":
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-800 rounded">
-            MTN
-          </span>
-        );
-      case "TELECEL":
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-red-100 text-red-800 rounded">
-            Telecel
-          </span>
-        );
-      case "AT":
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-indigo-100 text-indigo-800 rounded">
-            AT iSHARE
-          </span>
-        );
-      case "AIRTELTIGO":
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-indigo-100 text-indigo-800 rounded">
-            AT Big Time
-          </span>
-        );
-      default:
-        return (
-          <span className="px-2 py-1 text-xs font-medium bg-slate-100 text-slate-800 rounded">
-            {network}
-          </span>
-        );
-    }
-  };
-
-  const renderMtnBadge = (order, { allowQuickCheck = true } = {}) => {
-    if (order?.bundle?.network !== "MTN") return null;
 
     const status = order.mtnVerificationStatus;
     const cleanPhone = String(order.customerPhone || "").replace(/\D/g, "");
-    const isThisChecking = verifyingPhone === cleanPhone;
+    const isChecking = verifyingPhone === cleanPhone;
 
     if (status === "verified") {
       return (
-        <span
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200"
-          title="Verified MTN eTopup number"
-        >
-          <ShieldCheck className="w-3 h-3" />
+        <Badge variant="success" size="sm">
           Verified
-        </span>
+        </Badge>
       );
     }
-
     if (status === "unverified") {
       return (
-        <span
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded-md bg-amber-50 text-amber-700 border border-amber-200"
-          title="Unverified MTN number — delivery may take longer"
-        >
-          <ShieldAlert className="w-3 h-3" />
+        <Badge variant="warning" size="sm">
           Unverified
-        </span>
+        </Badge>
       );
     }
-
     if (status === "invalid") {
       return (
-        <span
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded-md bg-red-50 text-red-700 border border-red-200"
-          title="Invalid MTN number"
-        >
-          <XCircle className="w-3 h-3" />
+        <Badge variant="danger" size="sm">
           Invalid
-        </span>
+        </Badge>
       );
     }
-
-    if (status === "queued") {
-      return (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            verifyMtnMutation.mutate({ number: order.customerPhone, refresh: true });
-          }}
-          disabled={isThisChecking}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition-colors"
-          title="Verification queued by Hubnet — click to re-check"
-        >
-          {isThisChecking ? (
-            <Loader2 className="w-3 h-3 animate-spin" />
-          ) : (
-            <Clock className="w-3 h-3" />
-          )}
-          Queued
-        </button>
-      );
-    }
-
-    if (!allowQuickCheck) return null;
 
     return (
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          verifyMtnMutation.mutate({ number: order.customerPhone });
+          verifyMtnMutation.mutate({
+            number: order.customerPhone,
+            refresh: status === "queued",
+          });
         }}
-        disabled={isThisChecking}
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded-md bg-slate-50 text-slate-500 border border-slate-200 hover:bg-brand-50 hover:text-brand-700 hover:border-brand-200 transition-colors"
-        title="Click to check MTN verification status with Hubnet"
+        disabled={isChecking}
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F0F1FA] hover:bg-black hover:text-white font-mono text-[10px] uppercase tracking-[0.04em] text-[#181A20] transition-colors cursor-pointer"
       >
-        {isThisChecking ? (
-          <Loader2 className="w-3 h-3 animate-spin" />
-        ) : (
-          <ShieldCheck className="w-3 h-3" />
-        )}
-        Verify
+        {isChecking && <Loader2 className="w-3 h-3 animate-spin" />}
+        {status === "queued" ? "Queued" : "Check"}
       </button>
     );
   };
@@ -493,53 +394,65 @@ export default function AdminOrdersPage() {
       (item.reference && item.reference.toLowerCase().includes(q)) ||
       (item.details && item.details.toLowerCase().includes(q)) ||
       (item.status && item.status.toLowerCase().includes(q)) ||
-      (item.matchedOrder?.id && item.matchedOrder.id.toLowerCase().includes(q))
+      (item.matchedOrder?.id &&
+        item.matchedOrder.id.toLowerCase().includes(q))
     );
   });
 
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      {/* Header */}
+      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">All Orders</h1>
-          <p className="text-slate-600 mt-1">
-            View and manage orders, check MTN verification, and track Hubnet refunds
+          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
+            {activeTab === "orders"
+              ? "Orders and verification"
+              : "Hubnet refunds"}
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            {activeTab === "orders"
+              ? "Check any MTN number via Hubnet, inspect order statuses, and manage delivery."
+              : "Admin-only record of all bundles refunded back to your Hubnet wallet."}
           </p>
         </div>
-        <div className="flex items-center gap-2 text-sm text-slate-500">
-          <ShoppingCart className="w-4 h-4" />
+
+        <span className="font-mono text-xs text-[#686E7E]">
           {pagination.total} total orders
-        </div>
+        </span>
       </div>
 
-      {/* Tabs: Orders | Hubnet Refunds (Admin only) */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+      {/* Tab Switcher */}
+      <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           onClick={() => setActiveTab("orders")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+          className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium uppercase tracking-[0.05em] transition-colors cursor-pointer ${
             activeTab === "orders"
-              ? "bg-brand-600 text-white shadow-sm"
-              : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+              ? "bg-black text-white"
+              : "bg-white text-black lusion-shadow hover:bg-[#E4E6EF]"
           }`}
         >
-          <ShoppingCart className="w-4 h-4" />
-          Orders
+          {activeTab === "orders" && (
+            <span className="w-1.5 h-1.5 rounded-full bg-white" />
+          )}
+          All Orders ({pagination.total})
         </button>
+
         <button
           type="button"
           onClick={() => setActiveTab("refunds")}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+          className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-medium uppercase tracking-[0.05em] transition-colors cursor-pointer ${
             activeTab === "refunds"
-              ? "bg-brand-600 text-white shadow-sm"
-              : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"
+              ? "bg-black text-white"
+              : "bg-white text-black lusion-shadow hover:bg-[#E4E6EF]"
           }`}
         >
-          <RotateCcw className="w-4 h-4" />
+          {activeTab === "refunds" && (
+            <span className="w-1.5 h-1.5 rounded-full bg-white" />
+          )}
           Hubnet Refunds
           {refundSummary.needsAttentionCount > 0 && (
-            <span className="px-1.5 py-0.5 text-[11px] rounded-full bg-amber-500 text-white font-bold">
+            <span className="px-2 py-0.5 text-[10px] font-mono rounded-full bg-[#FEF3C7] text-[#B45309]">
               {refundSummary.needsAttentionCount}
             </span>
           )}
@@ -547,460 +460,359 @@ export default function AdminOrdersPage() {
       </div>
 
       {activeTab === "orders" ? (
-      <>
-      {/* Admin MTN Number Verification Tool */}
-      <Card className="p-4 animate-fade-in-up">
-        <form
-          onSubmit={(e) => handleMtnLookupSubmit(e, false)}
-          className="flex flex-col md:flex-row md:items-center gap-3"
-        >
-          <div className="flex items-center gap-2 shrink-0">
-            <ShieldCheck className="w-4 h-4 text-brand-600" />
-            <span className="text-sm font-semibold text-slate-800">
-              MTN Number Verification
-            </span>
-          </div>
-          <div className="flex-1 flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="tel"
-                value={mtnLookupPhone}
-                onChange={(e) => setMtnLookupPhone(e.target.value)}
-                placeholder="Type any MTN number (e.g., 0241234567)"
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-              />
-            </div>
-            <div className="flex gap-2">
-              <Button
-                type="submit"
-                variant="primary"
-                size="sm"
-                className="h-10 px-4"
-                disabled={verifyMtnMutation.isPending}
-              >
-                {verifyMtnMutation.isPending ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                    Checking...
-                  </>
-                ) : (
-                  "Check Number"
-                )}
-              </Button>
-              {mtnLookupResult && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-10 px-3"
-                  onClick={(e) => handleMtnLookupSubmit(e, true)}
-                  disabled={verifyMtnMutation.isPending}
-                  title="Force fresh live check from Hubnet"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                </Button>
-              )}
-            </div>
-          </div>
-        </form>
-
-        {mtnLookupResult && (
-          <div className="mt-3 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-sm">
-            <div className="flex items-center gap-2">
-              <span className="font-mono font-semibold text-slate-900">
-                {mtnLookupResult.number}
-              </span>
-              {mtnLookupResult.status === "verified" ? (
-                <Badge variant="success">Verified</Badge>
-              ) : mtnLookupResult.status === "unverified" ? (
-                <Badge variant="warning">Unverified</Badge>
-              ) : mtnLookupResult.status === "invalid" ? (
-                <Badge variant="danger">Invalid</Badge>
-              ) : (
-                <Badge>{mtnLookupResult.status}</Badge>
-              )}
-            </div>
-            <span className="text-xs text-slate-500">
-              {mtnLookupResult.verified
-                ? "Verified MTN eTopup beneficiary"
-                : mtnLookupResult.status === "queued"
-                  ? "Queued by Hubnet — auto-resolves in ~2 minutes"
-                  : "Not verified — deliveries to this number may take longer"}
-            </span>
-          </div>
-        )}
-      </Card>
-
-      {/* Filters */}
-      <Card className="p-4 animate-fade-in-up animation-delay-150">
-        <div className="flex flex-col sm:flex-row gap-4">
-          <div className="flex items-center gap-2">
-            <Filter className="w-4 h-4 text-slate-400" />
-            <span className="text-sm text-slate-600">Filters:</span>
-          </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            className="h-10 px-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-          >
-            <option value="">All Statuses</option>
-            <option value="pending">Pending</option>
-            <option value="payment_confirmed">Payment Confirmed</option>
-            <option value="processing">Processing</option>
-            <option value="completed">Completed</option>
-            <option value="failed">Failed</option>
-          </select>
-          <select
-            value={networkFilter}
-            onChange={(e) => {
-              setNetworkFilter(e.target.value);
-              setPage(1);
-            }}
-            className="h-10 px-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-          >
-            <option value="">All Networks</option>
-            {NETWORKS.map((network) => (
-              <option key={network.value} value={network.value}>
-                {network.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </Card>
-
-      {/* Orders Table */}
-      <Reveal>
-      <Card className="overflow-hidden">
-        {isLoading ? (
-          <div className="p-6">
-            <SkeletonTable rows={5} columns={8} />
-          </div>
-        ) : orders.length === 0 ? (
-          <EmptyState
-            icon="empty"
-            title="No orders found"
-            description="There are no orders matching your current filters."
-          />
-        ) : (
-          <>
-          <div className="hidden lg:block overflow-x-auto">
-            <table className="w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-brand-50/40 text-slate-500 border-b border-slate-200">
-                <tr>
-                  <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Order</th>
-                  <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Bundle</th>
-                  <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Recipient</th>
-                  <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Seller</th>
-                  <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Amount</th>
-                  <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Status</th>
-                  <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">Date</th>
-                  <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {orders.map((order) => (
-                  <tr
-                    key={order.id}
-                    className="border-b border-slate-50 hover:bg-brand-50/50"
-                  >
-                    <td className="px-6 py-4">
-                      <p className="font-mono text-sm text-slate-900">
-                        #{order.id.slice(-8)}
-                      </p>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
-                        {getNetworkBadge(order.bundle?.network)}
-                        <span className="text-sm text-slate-900">
-                          {order.bundle?.volume}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm text-slate-900">
-                          {order.customerPhone}
-                        </p>
-                        {renderMtnBadge(order)}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <p className="text-sm text-slate-900">
-                        {order.seller?.name}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {order.seller?.phone}
-                      </p>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="font-medium text-slate-900">
-                        {formatCurrency(order.pricePaid)}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">{getStatusBadge(order.status)}</td>
-                    <td className="px-6 py-4">
-                      <span className="text-sm text-slate-500">
-                        {formatDateTime(order.createdAt)}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        {/* Fulfill button - show for payment_confirmed and failed orders */}
-                        {(order.status === "payment_confirmed" ||
-                          order.status === "failed") && (
-                          <Button
-                            variant={
-                              order.status === "failed" ? "danger" : "primary"
-                            }
-                            size="sm"
-                            onClick={() => fulfillMutation.mutate(order.id)}
-                            disabled={fulfillMutation.isPending}
-                            title={
-                              order.status === "failed"
-                                ? "Retry Order - Send data to customer"
-                                : "Fulfill Order - Send data to customer"
-                            }
-                          >
-                            {fulfillMutation.isPending ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                            ) : (
-                              <Send className="w-4 h-4" />
-                            )}
-                          </Button>
-                        )}
-                        {/* Mark as Completed button - show for non-completed and non-pending orders */}
-                        {order.status !== "completed" && order.status !== "pending" && (
-                          <Button
-                            variant="success"
-                            size="sm"
-                            onClick={() => completeMutation.mutate(order.id)}
-                            disabled={completeMutation.isPending}
-                            title="Mark as Completed - Confirm delivery"
-                          >
-                            {completeMutation.isPending ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                            ) : (
-                              <Check className="w-4 h-4" />
-                            )}
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleOpenOrderModal(order)}
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile card list */}
-          <div className="lg:hidden divide-y divide-slate-100">
-            {orders.map((order) => (
-              <div key={order.id} className="p-4">
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <div className="min-w-0">
-                    <p className="font-mono text-xs px-2 py-1 rounded-lg bg-slate-100 inline-block text-slate-700">
-                      #{order.id.slice(-8)}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1">{formatDateTime(order.createdAt)}</p>
-                  </div>
-                  {getStatusBadge(order.status)}
-                </div>
-                <div className="flex items-center gap-2 mb-2">
-                  {getNetworkBadge(order.bundle?.network)}
-                  <span className="text-sm text-slate-900">{order.bundle?.volume}</span>
-                  <span className="ml-auto font-medium text-slate-900">{formatCurrency(order.pricePaid)}</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-sm mb-3">
-                  <div className="bg-slate-50 rounded-lg p-2">
-                    <p className="text-xs text-slate-500">Recipient</p>
-                    <p className="font-medium text-slate-900 truncate">{order.customerPhone}</p>
-                    {order.bundle?.network === "MTN" && (
-                      <div className="mt-1">{renderMtnBadge(order)}</div>
-                    )}
-                  </div>
-                  <div className="bg-slate-50 rounded-lg p-2">
-                    <p className="text-xs text-slate-500">Seller</p>
-                    <p className="font-medium text-slate-900 truncate">{order.seller?.name}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {(order.status === "payment_confirmed" || order.status === "failed") && (
-                    <Button
-                      variant={order.status === "failed" ? "danger" : "primary"}
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => fulfillMutation.mutate(order.id)}
-                      disabled={fulfillMutation.isPending}
-                    >
-                      {fulfillMutation.isPending ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <>
-                          <Send className="w-4 h-4 mr-1" />
-                          {order.status === "failed" ? "Retry" : "Fulfill"}
-                        </>
-                      )}
-                    </Button>
-                  )}
-                  {order.status !== "completed" && order.status !== "pending" && (
-                    <Button
-                      variant="success"
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => completeMutation.mutate(order.id)}
-                      disabled={completeMutation.isPending}
-                    >
-                      {completeMutation.isPending ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <>
-                          <Check className="w-4 h-4 mr-1" />
-                          Complete
-                        </>
-                      )}
-                    </Button>
-                  )}
-                  <Button variant="outline" size="sm" onClick={() => handleOpenOrderModal(order)}>
-                    <Eye className="w-4 h-4" />
-                  </Button>
-                </div>
+        <>
+          {/* Calm Monochrome MTN Number Check Card (Zero Blue Borders!) */}
+          <Card className="p-5 sm:p-6">
+            <form
+              onSubmit={(e) => handleMtnLookupSubmit(e, false)}
+              className="flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+            >
+              <div>
+                <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
+                  MTN number check
+                </p>
+                <p className="text-sm font-medium text-black mt-0.5">
+                  Check if any MTN number is verified before or after an order.
+                </p>
               </div>
-            ))}
-          </div>
-          </>
-        )}
 
-        {/* Pagination */}
-        {pagination.totalPages > 1 && (
-          <div className="p-4 border-t border-slate-100 flex items-center justify-between">
-            <p className="text-sm text-slate-500">
-              Page {pagination.page} of {pagination.totalPages}
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <div className="relative sm:w-72">
+                  <input
+                    type="tel"
+                    value={mtnLookupPhone}
+                    onChange={(e) => setMtnLookupPhone(e.target.value)}
+                    placeholder="024 819 4420"
+                    className="w-full h-11 pl-4 pr-24 rounded-[12px] bg-[#F0F1FA] font-mono text-sm text-black placeholder:text-[#9BA0AE] focus:outline-none focus:bg-white focus:ring-1 focus:ring-black"
+                  />
+                  {mtnLookupResult && (
+                    <div className="absolute right-2.5 top-1/2 -translate-y-1/2">
+                      <Badge
+                        variant={
+                          mtnLookupResult.status === "verified"
+                            ? "success"
+                            : mtnLookupResult.status === "unverified"
+                            ? "warning"
+                            : "danger"
+                        }
+                        size="sm"
+                      >
+                        {mtnLookupResult.status}
+                      </Badge>
+                    </div>
+                  )}
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={verifyMtnMutation.isPending}
+                  isLoading={verifyMtnMutation.isPending}
+                  className="h-11 shrink-0"
+                >
+                  Verify number
+                </Button>
+
+                {mtnLookupResult && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon"
+                    className="h-11 w-11 shrink-0"
+                    onClick={(e) => handleMtnLookupSubmit(e, true)}
+                    disabled={verifyMtnMutation.isPending}
+                    title="Force live re-check from Hubnet"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                  </Button>
+                )}
+              </div>
+            </form>
+
+            {mtnLookupResult && (
+              <div className="mt-4 pt-3.5 border-t border-[#E4E6EF] flex flex-wrap items-center justify-between gap-2 text-xs text-[#686E7E]">
+                <span className="font-mono text-black">
+                  Result for {mtnLookupResult.number}
+                </span>
+                <span>
+                  {mtnLookupResult.verified
+                    ? "Verified MTN eTopup beneficiary. Normal delivery speed applies."
+                    : mtnLookupResult.status === "queued"
+                    ? "Queued by Hubnet. Usually resolves in about 2 minutes."
+                    : "Not verified. Deliveries to this number take longer than usual."}
+                </span>
+              </div>
+            )}
+          </Card>
+
+          {/* Filters */}
+          <Card className="p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { label: "All", value: "" },
+                  ...NETWORKS.map((n) => ({ label: n.label, value: n.value })),
+                ].map((net) => (
+                  <button
+                    key={net.value || "all"}
+                    type="button"
+                    onClick={() => {
+                      setNetworkFilter(net.value);
+                      setPage(1);
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                      networkFilter === net.value
+                        ? "bg-black text-white"
+                        : "bg-[#F0F1FA] text-[#181A20] hover:bg-[#E4E6EF]"
+                    }`}
+                  >
+                    {net.label}
+                  </button>
+                ))}
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 px-3.5 rounded-full bg-[#F0F1FA] text-xs font-medium text-black focus:outline-none"
               >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setPage((p) => Math.min(pagination.totalPages, p + 1))
-                }
-                disabled={page === pagination.totalPages}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
+                <option value="">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="payment_confirmed">Paid</option>
+                <option value="processing">Processing</option>
+                <option value="completed">Delivered</option>
+                <option value="failed">Failed</option>
+              </select>
             </div>
-          </div>
-        )}
-      </Card>
-      </Reveal>
-      </>
+          </Card>
+
+          {/* Strict Pixel-Aligned Orders Table */}
+          <Reveal as={Card} className="p-6">
+            {isLoading ? (
+              <SkeletonTable rows={6} columns={9} />
+            ) : orders.length === 0 ? (
+              <EmptyState
+                icon="empty"
+                title="No orders found"
+                description="No orders match your current filters."
+              />
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="lusion-table">
+                    <thead>
+                      <tr>
+                        <th className="text-left">Order ID</th>
+                        <th className="text-left">Network</th>
+                        <th className="text-left">Recipient</th>
+                        <th className="text-left">Bundle</th>
+                        <th className="text-left">Agent</th>
+                        <th className="text-center">MTN Check</th>
+                        <th className="text-center">Status</th>
+                        <th className="text-right">Amount</th>
+                        <th className="text-right">Date</th>
+                        <th className="text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orders.map((order) => (
+                        <tr key={order.id}>
+                          <td className="font-mono text-xs font-medium text-black whitespace-nowrap">
+                            #{order.id.slice(-8)}
+                          </td>
+                          <td>
+                            <CarrierLogo
+                              network={order.bundle?.network}
+                              size="sm"
+                            />
+                          </td>
+                          <td className="font-mono text-xs text-black whitespace-nowrap">
+                            {order.customerPhone}
+                          </td>
+                          <td className="text-[#181A20] whitespace-nowrap">
+                            {order.bundle?.volume}
+                          </td>
+                          <td className="text-[#181A20] whitespace-nowrap">
+                            {order.seller?.name || "Direct"}
+                          </td>
+                          <td className="text-center">
+                            {renderMtnCell(order)}
+                          </td>
+                          <td className="text-center">
+                            {getStatusBadge(order.status)}
+                          </td>
+                          <td className="text-right font-mono text-xs font-medium text-black tabular-nums whitespace-nowrap">
+                            {formatCurrency(order.pricePaid)}
+                          </td>
+                          <td className="text-right font-mono text-xs text-[#686E7E] whitespace-nowrap">
+                            {formatDateTime(order.createdAt)}
+                          </td>
+                          <td className="text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {(order.status === "payment_confirmed" ||
+                                order.status === "failed") && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    fulfillMutation.mutate(order.id)
+                                  }
+                                  disabled={fulfillMutation.isPending}
+                                  className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-black text-white hover:bg-[#1A2FFB] transition-colors cursor-pointer"
+                                  title={
+                                    order.status === "failed"
+                                      ? "Retry order"
+                                      : "Fulfill order"
+                                  }
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {order.status !== "completed" &&
+                                order.status !== "pending" && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      completeMutation.mutate(order.id)
+                                    }
+                                    disabled={completeMutation.isPending}
+                                    className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-[#ECFDF5] text-[#15803D] hover:bg-[#15803D] hover:text-white transition-colors cursor-pointer"
+                                    title="Mark as completed"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              <button
+                                type="button"
+                                onClick={() => handleOpenOrderModal(order)}
+                                className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[#686E7E] hover:bg-[#F0F1FA] hover:text-black transition-colors cursor-pointer"
+                                title="Inspect order"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {pagination.totalPages > 1 && (
+                  <div className="flex items-center justify-between pt-5 mt-2">
+                    <p className="font-mono text-xs text-[#686E7E]">
+                      Page {pagination.page} of {pagination.totalPages}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        disabled={page === 1}
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          setPage((p) =>
+                            Math.min(pagination.totalPages, p + 1)
+                          )
+                        }
+                        disabled={page === pagination.totalPages}
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </Reveal>
+        </>
       ) : (
-        /* Hubnet Refunds View (Admin Only) */
+        /* Hubnet Refunds View */
         <div className="space-y-6">
-          {/* Summary cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="p-5 space-y-2">
+              <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
                 Recent Refunds
               </p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">
+              <p className="font-display text-3xl font-normal text-black tabular-nums">
                 {refundSummary.totalCount}
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">Last 200 on Hubnet</p>
+              <p className="text-xs text-[#686E7E]">Last 200 on Hubnet</p>
             </Card>
-            <Card className="p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+
+            <Card className="p-5 space-y-2">
+              <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
                 Total Refunded
               </p>
-              <p className="text-2xl font-bold text-action-700 mt-1">
+              <p className="font-display text-3xl font-normal text-black tabular-nums">
                 {formatCurrency(refundSummary.totalAmount)}
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">Returned to wallet</p>
+              <p className="text-xs text-[#686E7E]">Returned to Hubnet wallet</p>
             </Card>
-            <Card className="p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+
+            <Card className="p-5 space-y-2">
+              <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
                 Matched Orders
               </p>
-              <p className="text-2xl font-bold text-brand-700 mt-1">
+              <p className="font-display text-3xl font-normal text-black tabular-nums">
                 {refundSummary.matchedCount}
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">Linked to local DB</p>
+              <p className="text-xs text-[#686E7E]">Linked in local database</p>
             </Card>
-            <Card className="p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+
+            <Card className="p-5 space-y-2">
+              <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
                 Needs Attention
               </p>
-              <p className="text-2xl font-bold text-amber-600 mt-1">
+              <p className="font-display text-3xl font-normal text-[#B45309] tabular-nums">
                 {refundSummary.needsAttentionCount}
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Still marked processing/completed
+              <p className="text-xs text-[#686E7E]">
+                Still marked processing or completed
               </p>
             </Card>
           </div>
 
-          {/* Search & Refresh bar */}
-          <Card className="p-4">
+          <Card className="p-6 space-y-5">
             <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="relative flex-1 max-w-md">
+                <Search className="w-4 h-4 text-[#686E7E] absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={refundSearch}
                   onChange={(e) => setRefundSearch(e.target.value)}
-                  placeholder="Search refunds by phone, reference, details, or order ID..."
-                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+                  placeholder="Search refunds by phone, reference, or order ID"
+                  className="w-full h-11 pl-11 pr-4 rounded-[12px] bg-[#F0F1FA] text-sm text-black placeholder:text-[#9BA0AE] focus:outline-none focus:bg-white focus:ring-1 focus:ring-black"
                 />
               </div>
               <Button
-                variant="outline"
-                size="sm"
-                className="h-10 px-4 shrink-0"
+                variant="primary"
                 onClick={handleRefreshRefunds}
                 disabled={isRefreshingRefunds || refundsLoading}
+                isLoading={isRefreshingRefunds}
               >
-                <RefreshCw
-                  className={`w-4 h-4 mr-2 ${isRefreshingRefunds ? "animate-spin" : ""}`}
-                />
+                <RefreshCw className="w-4 h-4" />
                 Refresh from Hubnet
               </Button>
             </div>
-          </Card>
 
-          {/* Refunds Table / Cards */}
-          <Card className="overflow-hidden">
             {refundsLoading ? (
-              <div className="p-6">
-                <SkeletonTable rows={5} columns={6} />
-              </div>
+              <SkeletonTable rows={5} columns={6} />
             ) : refundsError ? (
               <EmptyState
                 icon="error"
                 title="Could not load Hubnet refunds"
                 description={
-                  refundsError.message ||
-                  "Failed to fetch refunds from Hubnet API."
+                  refundsError.message || "Failed to fetch refunds from Hubnet."
                 }
                 action={handleRefreshRefunds}
-                actionLabel="Try Again"
+                actionLabel="Try again"
               />
             ) : filteredRefunds.length === 0 ? (
               <EmptyState
@@ -1009,440 +821,278 @@ export default function AdminOrdersPage() {
                 description={
                   refundSearch
                     ? "No Hubnet refunds match your search."
-                    : "No recent refunded top-ups were returned by Hubnet."
+                    : "No recent refunded orders were returned by Hubnet."
                 }
               />
             ) : (
-              <>
-                <div className="hidden lg:block overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-brand-50/40 text-slate-500 border-b border-slate-200">
-                      <tr>
-                        <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">
-                          Date
-                        </th>
-                        <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">
-                          Phone / Ref
-                        </th>
-                        <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">
-                          Volume
-                        </th>
-                        <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">
-                          Amount
-                        </th>
-                        <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs">
-                          Details & Status
-                        </th>
-                        <th className="px-6 py-4 font-semibold uppercase tracking-wider text-xs text-right">
-                          Local Order
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                      {filteredRefunds.map((refund) => (
-                        <tr
-                          key={refund.id}
-                          className="hover:bg-brand-50/40 transition-colors"
-                        >
-                          <td className="px-6 py-4 whitespace-nowrap text-slate-500">
-                            {refund.date
-                              ? formatDateTime(refund.date)
-                              : "—"}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <p className="font-medium text-slate-900">
-                              {refund.phone || "—"}
-                            </p>
-                            {refund.reference && (
-                              <p className="font-mono text-xs text-slate-500">
-                                {refund.reference}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-slate-700">
-                            {refund.volume ?? "—"}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap font-semibold text-action-700">
-                            {formatCurrency(refund.amount)}
-                          </td>
-                          <td className="px-6 py-4 max-w-xs">
-                            <Badge variant="warning" className="mb-1">
+              <div className="overflow-x-auto">
+                <table className="lusion-table">
+                  <thead>
+                    <tr>
+                      <th className="text-left">Refund Ref</th>
+                      <th className="text-left">Phone</th>
+                      <th className="text-left">Volume</th>
+                      <th className="text-left">Details</th>
+                      <th className="text-right">Amount</th>
+                      <th className="text-right">Refunded At</th>
+                      <th className="text-right">Local Order</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRefunds.map((refund) => (
+                      <tr key={refund.id}>
+                        <td className="font-mono text-xs font-medium text-black whitespace-nowrap">
+                          {refund.reference || refund.id}
+                        </td>
+                        <td className="font-mono text-xs text-black whitespace-nowrap">
+                          {refund.phone || "-"}
+                        </td>
+                        <td className="text-[#181A20] whitespace-nowrap">
+                          {refund.volume ?? "-"}
+                        </td>
+                        <td className="text-xs text-[#686E7E] max-w-xs">
+                          <div className="mb-1">
+                            <Badge variant="warning" size="sm">
                               {refund.status}
                             </Badge>
-                            {refund.details && (
-                              <p className="text-xs text-slate-600 line-clamp-2">
-                                {refund.details}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-right">
-                            {refund.matchedOrder ? (
-                              <div className="inline-flex items-center gap-2">
-                                {getStatusBadge(refund.matchedOrder.status)}
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() =>
-                                    handleOpenOrderModal(refund.matchedOrder)
-                                  }
-                                >
-                                  <Eye className="w-3.5 h-3.5 mr-1" />#
-                                  {refund.matchedOrder.id.slice(-6)}
-                                </Button>
-                              </div>
-                            ) : (
-                              <span className="text-xs text-slate-400">
-                                Unmatched
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Mobile card list */}
-                <div className="lg:hidden divide-y divide-slate-100">
-                  {filteredRefunds.map((refund) => (
-                    <div key={refund.id} className="p-4 space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="font-semibold text-slate-900">
-                            {refund.phone || refund.reference || "Refund"}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {refund.date ? formatDateTime(refund.date) : "—"}
-                          </p>
-                        </div>
-                        <span className="font-bold text-action-700">
+                          </div>
+                          {refund.details && (
+                            <p className="line-clamp-2">{refund.details}</p>
+                          )}
+                        </td>
+                        <td className="text-right font-mono text-xs font-medium text-black tabular-nums whitespace-nowrap">
                           {formatCurrency(refund.amount)}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <Badge variant="warning">{refund.status}</Badge>
-                        {refund.volume && (
-                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                            {refund.volume}
-                          </span>
-                        )}
-                        {refund.reference && (
-                          <span className="font-mono text-slate-500">
-                            {refund.reference}
-                          </span>
-                        )}
-                      </div>
-                      {refund.details && (
-                        <p className="text-xs text-slate-600">
-                          {refund.details}
-                        </p>
-                      )}
-                      {refund.matchedOrder && (
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                          {getStatusBadge(refund.matchedOrder.status)}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              handleOpenOrderModal(refund.matchedOrder)
-                            }
-                          >
-                            <Eye className="w-3.5 h-3.5 mr-1" />
-                            Order #{refund.matchedOrder.id.slice(-6)}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </>
+                        </td>
+                        <td className="text-right font-mono text-xs text-[#686E7E] whitespace-nowrap">
+                          {refund.date ? formatDateTime(refund.date) : "-"}
+                        </td>
+                        <td className="text-right whitespace-nowrap">
+                          {refund.matchedOrder ? (
+                            <div className="inline-flex items-center gap-2">
+                              {getStatusBadge(refund.matchedOrder.status)}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleOpenOrderModal(refund.matchedOrder)
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F0F1FA] hover:bg-black hover:text-white font-mono text-[11px] text-black transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />#
+                                {refund.matchedOrder.id.slice(-6)}
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="font-mono text-[11px] text-[#9BA0AE]">
+                              Unmatched
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </Card>
         </div>
       )}
 
-      {/* Order Details Modal */}
+      {/* Order Details Modal (Preserves ALL admin controls) */}
       <Modal
         isOpen={showOrderModal}
         onClose={() => setShowOrderModal(false)}
-        title="Order Details"
+        title="Order details"
       >
         {selectedOrder && (
-          <div className="space-y-6">
-            {/* Order Status Header */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                {getStatusIcon(selectedOrder.status)}
-                <div>
-                  <p className="font-mono text-lg font-bold text-slate-900">
-                    #{selectedOrder.id.slice(-8)}
-                  </p>
-                  <p className="text-sm text-slate-500">
-                    {formatDateTime(selectedOrder.createdAt)}
-                  </p>
-                </div>
+          <div className="space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="font-mono text-base font-medium text-black">
+                  #{selectedOrder.id.slice(-8)}
+                </p>
+                <p className="text-xs text-[#686E7E]">
+                  {formatDateTime(selectedOrder.createdAt)}
+                </p>
               </div>
               {getStatusBadge(selectedOrder.status)}
             </div>
 
-            {/* Bundle Info */}
-            <div className="p-4 bg-slate-50 rounded-xl">
-              <p className="text-sm text-slate-500 mb-2">Bundle</p>
-              <div className="flex items-center gap-2">
-                {getNetworkBadge(selectedOrder.bundle?.network)}
-                <span className="text-lg font-semibold text-slate-900">
-                  {selectedOrder.bundle?.volume}
-                </span>
-              </div>
-            </div>
-
-            {/* Details Grid */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-slate-500">Recipient</p>
-                <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                  <p className="font-medium text-slate-900">
-                    {selectedOrder.customerPhone}
-                  </p>
-                  {renderMtnBadge(selectedOrder)}
+            <div className="border-t border-[#E4E6EF]">
+              {[
+                [
+                  "Bundle",
+                  `${selectedOrder.bundle?.network || ""} ${
+                    selectedOrder.bundle?.volume || ""
+                  }`,
+                ],
+                ["Recipient", selectedOrder.customerPhone],
+                ["Amount", formatCurrency(selectedOrder.pricePaid)],
+                ["Seller", selectedOrder.seller?.name || "Direct"],
+                ["Payment via", selectedOrder.paymentProvider || "paystack"],
+                ...(selectedOrder.paymentReference
+                  ? [["Payment ref", selectedOrder.paymentReference]]
+                  : []),
+                ...(selectedOrder.providerOrderId || selectedOrder.hubnetOrderId
+                  ? [
+                      [
+                        selectedOrder.deliveryProvider === "bossu"
+                          ? "Bossu ref"
+                          : "Hubnet ref",
+                        selectedOrder.providerOrderId ||
+                          selectedOrder.hubnetOrderId,
+                      ],
+                    ]
+                  : []),
+              ].map(([k, v]) => (
+                <div
+                  key={k}
+                  className="flex items-center justify-between py-2.5 border-b border-[#E4E6EF] gap-4 text-sm"
+                >
+                  <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                    {k}
+                  </span>
+                  <span className="font-mono text-xs text-black text-right break-all">
+                    {v}
+                  </span>
                 </div>
-              </div>
-              <div>
-                <p className="text-sm text-slate-500">Amount</p>
-                <p className="font-medium text-slate-900">
-                  {formatCurrency(selectedOrder.pricePaid)}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-slate-500">Seller</p>
-                <p className="font-medium text-slate-900">
-                  {selectedOrder.seller?.name}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-slate-500">Payment via</p>
-                <p className="font-medium text-slate-900 capitalize">
-                  {selectedOrder.paymentProvider || "paystack"}
-                </p>
-              </div>
+              ))}
+              {selectedOrder.bundle?.network === "MTN" && (
+                <div className="flex items-center justify-between py-2.5 border-b border-[#E4E6EF] text-sm">
+                  <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                    MTN check
+                  </span>
+                  {renderMtnCell(selectedOrder)}
+                </div>
+              )}
             </div>
 
-            {/* Transaction Reference */}
-            {selectedOrder.paymentReference && (
-              <div>
-                <p className="text-sm text-slate-500">Payment Reference</p>
-                <p className="font-mono text-sm text-slate-900">
-                  {selectedOrder.paymentReference}
-                </p>
-              </div>
-            )}
-
-            {/* Provider / Hubnet Reference */}
-            {(selectedOrder.providerOrderId || selectedOrder.hubnetOrderId) && (
-              <div>
-                <p className="text-sm text-slate-500">
-                  {selectedOrder.deliveryProvider === "bossu"
-                    ? "Bossu Reference"
-                    : "Hubnet Reference"}
-                </p>
-                <p className="font-mono text-sm text-slate-900">
-                  {selectedOrder.providerOrderId || selectedOrder.hubnetOrderId}
-                </p>
-              </div>
-            )}
-
-            {/* Live Hubnet Status Check & Sync */}
+            {/* Live Hubnet Sync */}
             {(selectedOrder.deliveryProvider === "hubnet" ||
               !selectedOrder.deliveryProvider) &&
               selectedOrder.status !== "pending" &&
               selectedOrder.status !== "cancelled" && (
-                <div className="pt-4 border-t border-slate-200 space-y-3">
+                <div className="space-y-3">
                   <Button
-                    variant="outline"
-                    className="w-full border-slate-300 text-slate-700 hover:bg-slate-50"
+                    variant="secondary"
+                    className="w-full"
                     onClick={() =>
                       checkHubnetStatusMutation.mutate(selectedOrder.id)
                     }
-                    disabled={checkHubnetStatusMutation.isPending}
+                    isLoading={checkHubnetStatusMutation.isPending}
                   >
-                    {checkHubnetStatusMutation.isPending ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Checking Live Hubnet Status...
-                      </>
-                    ) : (
-                      <>
-                        <RefreshCw className="w-4 h-4 mr-2" />
-                        Check Live Hubnet Status & Sync
-                      </>
-                    )}
+                    <RefreshCw className="w-4 h-4" />
+                    Check live Hubnet status and sync
                   </Button>
 
                   {hubnetLiveResult && (
-                    <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-slate-700">
-                          Hubnet Live Status
-                        </span>
-                        <span className="font-mono text-slate-600">
-                          {hubnetLiveResult.order?.hubnetReference}
-                        </span>
+                    <div className="p-3.5 rounded-[12px] bg-[#F0F1FA] text-xs space-y-1">
+                      <div className="flex justify-between font-mono text-black">
+                        <span>Hubnet live status</span>
+                        <span>{hubnetLiveResult.order?.hubnetReference}</span>
                       </div>
                       {hubnetLiveResult.liveError ? (
-                        <p className="text-red-600">
+                        <p className="text-[#DC2626]">
                           Error: {hubnetLiveResult.liveError}
                         </p>
                       ) : hubnetLiveResult.liveStatus?.notFound ? (
-                        <p className="text-amber-700">
+                        <p className="text-[#B45309]">
                           Transaction not found on Hubnet.
                         </p>
                       ) : (
-                        <>
-                          <p className="text-slate-700">
-                            Status:{" "}
-                            <span className="font-semibold capitalize">
-                              {hubnetLiveResult.liveStatus?.rawStatus ||
-                                hubnetLiveResult.liveStatus?.normalizedStatus ||
-                                "Unknown"}
-                            </span>
-                          </p>
-                          {hubnetLiveResult.liveStatus?.trackingId && (
-                            <p className="text-slate-600 font-mono">
-                              Tracking ID:{" "}
-                              {hubnetLiveResult.liveStatus.trackingId}
-                            </p>
-                          )}
-                          {hubnetLiveResult.liveStatus?.message && (
-                            <p className="text-slate-600">
-                              {hubnetLiveResult.liveStatus.message}
-                            </p>
-                          )}
-                        </>
+                        <p className="text-[#181A20]">
+                          Status:{" "}
+                          <span className="font-medium capitalize">
+                            {hubnetLiveResult.liveStatus?.rawStatus ||
+                              hubnetLiveResult.liveStatus?.normalizedStatus ||
+                              "Unknown"}
+                          </span>
+                          {hubnetLiveResult.liveStatus?.message
+                            ? `, ${hubnetLiveResult.liveStatus.message}`
+                            : ""}
+                        </p>
                       )}
                     </div>
                   )}
                 </div>
               )}
 
-            {/* Error Message */}
             {selectedOrder.status === "failed" &&
               selectedOrder.errorMessage && (
-                <div className="p-4 bg-red-50 border border-red-200 rounded-xl">
-                  <p className="text-sm font-medium text-red-800">
-                    Error Message
-                  </p>
-                  <p className="text-sm text-red-600 mt-1">
-                    {selectedOrder.errorMessage}
-                  </p>
+                <div className="p-3.5 rounded-[12px] bg-[#FEF2F2] text-xs text-[#DC2626]">
+                  <span className="font-medium block mb-0.5">Error</span>
+                  {selectedOrder.errorMessage}
                 </div>
               )}
 
-            {/* Force Verify Button - for pending Moolre orders */}
             {selectedOrder.status === "pending" && (
-              <div className="pt-4 border-t border-slate-200">
-                <p className="text-xs text-slate-500 mb-2">
-                  If the customer has already paid, click below to check Moolre's status and confirm the order.
-                </p>
-                <Button
-                  variant="outline"
-                  className="w-full border-brand-300 text-brand-700 hover:bg-brand-50"
-                  onClick={() => forceVerifyMutation.mutate(selectedOrder.id)}
-                  disabled={forceVerifyMutation.isPending}
-                >
-                  {forceVerifyMutation.isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Checking Payment...
-                    </>
-                  ) : (
-                    <>
-                      <Check className="w-4 h-4 mr-2" />
-                      Force Verify Payment
-                    </>
-                  )}
-                </Button>
-              </div>
+              <Button
+                variant="secondary"
+                className="w-full"
+                onClick={() => forceVerifyMutation.mutate(selectedOrder.id)}
+                isLoading={forceVerifyMutation.isPending}
+              >
+                <Check className="w-4 h-4" />
+                Force verify payment
+              </Button>
             )}
 
-            {/* Fulfill Order Button - only for payment_confirmed status */}
             {selectedOrder.status === "payment_confirmed" && (
-              <div className="pt-4 border-t border-slate-200">
-                <Button
-                  variant="primary"
-                  className="shimmer-sweep w-full"
-                  onClick={() => fulfillMutation.mutate(selectedOrder.id)}
-                  disabled={fulfillMutation.isPending}
-                >
-                  {fulfillMutation.isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Sending Data...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4 mr-2" />
-                      Fulfill Order - Send Data
-                    </>
-                  )}
-                </Button>
-                {fulfillMutation.isError && (
-                  <p className="text-sm text-red-600 mt-2">
-                    Error:{" "}
-                    {fulfillMutation.error?.message ||
-                      "Failed to fulfill order"}
-                  </p>
-                )}
-              </div>
+              <Button
+                variant="primary"
+                className="w-full"
+                onClick={() => fulfillMutation.mutate(selectedOrder.id)}
+                isLoading={fulfillMutation.isPending}
+              >
+                <Send className="w-4 h-4" />
+                Fulfill order now
+              </Button>
             )}
 
-            {/* Mark as Completed Button - available for any non-completed, non-pending order */}
-            {selectedOrder.status !== "completed" && selectedOrder.status !== "pending" && (
-              <div className="pt-4 border-t border-slate-200">
+            {selectedOrder.status !== "completed" &&
+              selectedOrder.status !== "pending" && (
                 <Button
                   variant="success"
-                  className="w-full text-white"
+                  className="w-full"
                   onClick={() => completeMutation.mutate(selectedOrder.id)}
-                  disabled={completeMutation.isPending}
+                  isLoading={completeMutation.isPending}
                 >
-                  {completeMutation.isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Marking as Completed...
-                    </>
-                  ) : (
-                    <>
-                      <Check className="w-4 h-4 mr-2" />
-                      Mark as Completed (Manual Confirm)
-                    </>
-                  )}
+                  <Check className="w-4 h-4" />
+                  Mark as completed
                 </Button>
-              </div>
-            )}
+              )}
 
-            {/* Status Override Control */}
-            <div className="pt-4 border-t border-slate-200 space-y-2">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Admin Status Override
+            {/* Admin Status Override */}
+            <div className="pt-3 border-t border-[#E4E6EF] space-y-2">
+              <label className="block font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
+                Admin status override
               </label>
               <div className="flex gap-2">
                 <select
                   value={statusUpdateValue}
                   onChange={(e) => setStatusUpdateValue(e.target.value)}
-                  className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 bg-white"
+                  className="flex-1 h-10 px-3 rounded-[12px] bg-[#F0F1FA] text-sm text-black focus:outline-none"
                 >
                   <option value="pending">Pending</option>
-                  <option value="payment_confirmed">Payment Confirmed</option>
+                  <option value="payment_confirmed">Paid</option>
                   <option value="processing">Processing</option>
                   <option value="completed">Completed</option>
                   <option value="failed">Failed</option>
                   <option value="cancelled">Cancelled</option>
                 </select>
                 <Button
-                  variant="primary"
-                  onClick={() => updateStatusMutation.mutate({ orderId: selectedOrder.id, status: statusUpdateValue })}
-                  disabled={updateStatusMutation.isPending || statusUpdateValue === selectedOrder.status}
+                  onClick={() =>
+                    updateStatusMutation.mutate({
+                      orderId: selectedOrder.id,
+                      status: statusUpdateValue,
+                    })
+                  }
+                  disabled={
+                    updateStatusMutation.isPending ||
+                    statusUpdateValue === selectedOrder.status
+                  }
+                  isLoading={updateStatusMutation.isPending}
                 >
-                  {updateStatusMutation.isPending ? "Saving..." : "Update Status"}
+                  Update
                 </Button>
               </div>
             </div>

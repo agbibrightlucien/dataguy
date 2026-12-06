@@ -5,13 +5,11 @@ import {
   XCircle,
   Clock,
   Loader2,
-  ArrowRight,
   Copy,
-  Phone,
-  Wifi,
   AlertCircle,
+  RefreshCw,
 } from "lucide-react";
-import { Card, Button, Badge } from "../../components/ui";
+import { Card, Button, Badge, CarrierLogo } from "../../components/ui";
 import { useTrackOrder } from "../../hooks";
 import { paymentsApi } from "../../api";
 import { formatCurrency, formatDate } from "../../utils/formatters";
@@ -20,47 +18,40 @@ import toast from "react-hot-toast";
 const STATUS_CONFIG = {
   pending: {
     icon: Clock,
-    color: "text-amber-600",
-    bgColor: "bg-amber-100",
-    label: "Pending Payment",
-    description: "Waiting for payment confirmation",
+    badge: "warning",
+    label: "Pending payment",
+    description: "Waiting for payment confirmation.",
   },
   payment_confirmed: {
     icon: CheckCircle,
-    color: "text-brand-600",
-    bgColor: "bg-brand-100",
-    label: "Payment Confirmed",
-    description: "Your payment has been received. Delivering data bundle...",
+    badge: "default",
+    label: "Payment confirmed",
+    description: "Your payment is confirmed. Delivering your data bundle now.",
   },
   processing: {
     icon: Loader2,
-    color: "text-sky-600",
-    bgColor: "bg-sky-100",
-    label: "Processing",
-    description: "Your data bundle is being delivered",
+    badge: "warning",
+    label: "Processing delivery",
+    description: "Your data bundle is being sent to the recipient number.",
     animate: true,
   },
   completed: {
     icon: CheckCircle,
-    color: "text-action-600",
-    bgColor: "bg-action-100",
-    label: "Completed",
-    description: "Your data bundle has been delivered successfully!",
+    badge: "success",
+    label: "Bundle delivered",
+    description: "Your data bundle has been delivered. Check your phone for confirmation.",
   },
   failed: {
     icon: XCircle,
-    color: "text-red-600",
-    bgColor: "bg-red-100",
-    label: "Failed",
-    description:
-      "There was an issue delivering your bundle. Please contact support.",
+    badge: "danger",
+    label: "Delivery failed",
+    description: "There was an issue delivering this bundle. Contact support with your order ID.",
   },
   cancelled: {
     icon: XCircle,
-    color: "text-slate-600",
-    bgColor: "bg-slate-100",
-    label: "Cancelled",
-    description: "This order has been cancelled",
+    badge: "secondary",
+    label: "Order cancelled",
+    description: "This order has been cancelled.",
   },
 };
 
@@ -72,26 +63,18 @@ export default function PaymentCallbackPage() {
   const [hasProcessed, setHasProcessed] = useState(false);
   const [isPolling, setIsPolling] = useState(false);
 
-  // Get order ID from URL params using useMemo
-  // The reference is the order ID directly
   const orderId = useMemo(() => {
     const reference = searchParams.get("reference");
     const trxref = searchParams.get("trxref");
     return reference || trxref || null;
   }, [searchParams]);
 
-  // Fetch order status
   const { data, isLoading, error, refetch } = useTrackOrder(orderId);
   const order = data?.order;
 
-  // Verify and process payment on mount
-  // Only process if order is still pending (webhook might have already processed it)
   useEffect(() => {
     const verifyAndProcess = async () => {
       if (!orderId || hasProcessed) return;
-
-      // First, check the current order status
-      // If it's already processed, don't try to process again
       if (order && order.status !== "pending") {
         setHasProcessed(true);
         return;
@@ -101,83 +84,65 @@ export default function PaymentCallbackPage() {
       setHasProcessed(true);
       try {
         await paymentsApi.verifyAndProcess(orderId);
-        // Refetch order after processing
         refetch();
       } catch (err) {
-        // If already processed or order status is not pending, that's fine
         const errorMsg = err.message || err.response?.data?.message || "";
         const isAlreadyProcessed =
           errorMsg.includes("already processed") ||
           errorMsg.includes("Order cannot be confirmed") ||
           errorMsg.includes("Unique constraint") ||
-          err.response?.status === 200; // Success response even if already processed
+          err.response?.status === 200;
 
         if (!isAlreadyProcessed) {
           setProcessError(
             err.response?.data?.message ||
               err.message ||
-              "Failed to process payment",
+              "Failed to process payment."
           );
         }
-        // Still refetch to show current status
         refetch();
       } finally {
         setIsProcessing(false);
       }
     };
 
-    // Only process if we have an orderId and haven't processed yet
-    // Also wait a bit to let webhook process first if it's coming
-    const timeoutId = setTimeout(() => {
-      verifyAndProcess();
-    }, 500); // Small delay to let webhook process first
-
+    const timeoutId = setTimeout(verifyAndProcess, 500);
     return () => clearTimeout(timeoutId);
   }, [orderId, hasProcessed, refetch, order]);
 
-  // Polling effect - automatically check payment status if order is still pending
-  // This catches payments that take longer to process (e.g., customer taking 3+ minutes)
   useEffect(() => {
     if (!orderId || !order || order.status !== "pending") return;
 
     setIsPolling(true);
     let pollCount = 0;
-    const maxPolls = 60; // Poll for up to 5 minutes (60 * 5 seconds)
-    const pollInterval = 5000; // Poll every 5 seconds
+    const maxPolls = 60;
+    const pollInterval = 5000;
 
     const pollPaymentStatus = async () => {
       try {
         const response = await paymentsApi.checkStatus(orderId);
         const statusData = response.data;
-
-        // If payment was just confirmed or status changed, refetch order
         if (statusData.justConfirmed || statusData.status !== "pending") {
           refetch();
           setIsPolling(false);
-          return true; // Stop polling
+          return true;
         }
       } catch (err) {
-        // Silently ignore polling errors
         console.warn("Polling error:", err.message);
       }
-      return false; // Continue polling
+      return false;
     };
 
     const intervalId = setInterval(async () => {
       pollCount++;
       const shouldStop = await pollPaymentStatus();
-
       if (shouldStop || pollCount >= maxPolls) {
         clearInterval(intervalId);
         setIsPolling(false);
       }
     }, pollInterval);
 
-    // Initial poll after 3 seconds
-    const initialPollTimeout = setTimeout(() => {
-      pollPaymentStatus();
-    }, 3000);
-
+    const initialPollTimeout = setTimeout(pollPaymentStatus, 3000);
     return () => {
       clearInterval(intervalId);
       clearTimeout(initialPollTimeout);
@@ -188,51 +153,48 @@ export default function PaymentCallbackPage() {
   const copyOrderId = () => {
     if (order?.id) {
       navigator.clipboard.writeText(order.id);
-      toast.success("Order ID copied!");
+      toast.success("Order ID copied.");
     }
   };
 
-  // Processing/Loading state
   if (isProcessing || isLoading || !orderId) {
     return (
-      <div className="min-h-screen bg-mesh-navy flex items-center justify-center">
+      <div className="min-h-screen bg-[#F0F1FA] flex items-center justify-center p-4">
         <div className="text-center">
-          <Loader2 className="w-8 h-8 text-brand-600 animate-spin mx-auto mb-4" />
-          <p className="text-slate-600">
-            {isProcessing
-              ? "Processing your payment..."
-              : "Loading order status..."}
+          <Loader2 className="w-7 h-7 text-black animate-spin mx-auto mb-3" />
+          <p className="font-mono text-xs uppercase tracking-[0.06em] text-[#686E7E]">
+            {isProcessing ? "Confirming payment..." : "Loading order status..."}
           </p>
         </div>
       </div>
     );
   }
 
-  // Error state - only show if order is still pending or not found
-  // If order was processed (even if 2nd request failed), show success
   const showError =
     (error || processError) && (!order || order.status === "pending");
 
   if (showError) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <Card className="animate-fade-in-up max-w-md w-full p-8 rounded-3xl text-center shadow-lg shadow-red-500/5 border-red-100">
-          <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <AlertCircle className="w-8 h-8 text-red-600" />
+      <div className="min-h-screen bg-[#F0F1FA] flex items-center justify-center p-4">
+        <Card className="max-w-md w-full p-8 text-center space-y-5">
+          <div className="w-14 h-14 bg-[#FEF2F2] rounded-full flex items-center justify-center mx-auto">
+            <AlertCircle className="w-7 h-7 text-[#DC2626]" />
           </div>
-          <h1 className="text-xl font-display font-bold text-slate-900 mb-2">
-            {processError ? "Payment Processing Error" : "Order Not Found"}
-          </h1>
-          <p className="text-slate-600 mb-6">
-            {processError ||
-              "We couldn't find your order. Please check your order ID or contact support."}
-          </p>
-          <div className="flex gap-3 justify-center">
+          <div>
+            <h1 className="font-display text-2xl font-normal text-black mb-2">
+              {processError ? "Payment error" : "Order not found"}
+            </h1>
+            <p className="text-sm text-[#686E7E] leading-relaxed">
+              {processError ||
+                "We could not locate this order. Check your order ID or contact support."}
+            </p>
+          </div>
+          <div className="flex gap-3 justify-center pt-1">
             <Link to="/track">
-              <Button variant="outline">Track Another Order</Button>
+              <Button variant="secondary">Track order</Button>
             </Link>
             <Link to="/">
-              <Button className="shimmer-sweep">Go Home</Button>
+              <Button variant="primary">Go home</Button>
             </Link>
           </div>
         </Card>
@@ -244,144 +206,122 @@ export default function PaymentCallbackPage() {
   const StatusIcon = status.icon;
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200">
-        <div className="max-w-2xl mx-auto px-4 py-4">
-          <Link to="/" className="text-xl font-display font-bold text-slate-900">
-            DataGuy
-          </Link>
-        </div>
+    <div className="min-h-screen bg-[#F0F1FA] text-black">
+      <header className="max-w-2xl mx-auto px-5 py-6 flex items-center justify-between">
+        <Link
+          to="/"
+          className="font-display text-lg font-medium tracking-[0.09em] text-black"
+        >
+          DATAGUY
+        </Link>
+        <Link
+          to="/track"
+          className="text-xs font-medium uppercase tracking-[0.06em] text-[#686E7E] hover:text-black"
+        >
+          Track another order
+        </Link>
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 py-12">
-        {/* Status Card */}
-        <Card
-          className={`animate-fade-in-up p-8 rounded-3xl text-center mb-6 ${
-            order?.status === "completed"
-              ? "border-action-200 shadow-lg shadow-action-500/10"
-              : order?.status === "failed"
-              ? "border-red-200 shadow-lg shadow-red-500/10"
-              : ""
-          }`}
-        >
-          <div
-            className={`w-20 h-20 ${status.bgColor} rounded-full flex items-center justify-center mx-auto mb-6`}
-          >
-            <StatusIcon
-              className={`w-10 h-10 ${status.color} ${status.animate ? "animate-spin" : ""}`}
-            />
+      <main className="max-w-2xl mx-auto px-5 py-8 space-y-6">
+        <Card className="p-8 space-y-6 animate-fade-in-up">
+          <div className="text-center space-y-3">
+            <div className="w-14 h-14 rounded-full bg-[#F0F1FA] flex items-center justify-center mx-auto">
+              <StatusIcon
+                className={`w-6 h-6 text-black ${
+                  status.animate ? "animate-spin" : ""
+                }`}
+              />
+            </div>
+            <Badge variant={status.badge}>{status.label}</Badge>
+            <h1 className="font-display text-3xl font-normal text-black">
+              {status.label}
+            </h1>
+            <p className="text-sm text-[#686E7E] max-w-md mx-auto">
+              {status.description}
+            </p>
           </div>
 
-          <h1 className="text-2xl font-display font-bold text-slate-900 mb-2">
-            {status.label}
-          </h1>
-          <p className="text-slate-600 mb-6">{status.description}</p>
-
-          {/* Order Details */}
-          <div className="bg-slate-50 rounded-2xl p-6 text-left">
-            <div className="flex items-center justify-between mb-4">
-              <span className="text-sm text-slate-500">Order ID</span>
+          <div className="border-t border-[#E4E6EF]">
+            <div className="flex items-center justify-between py-3 border-b border-[#E4E6EF]">
+              <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                Order ID
+              </span>
               <button
+                type="button"
                 onClick={copyOrderId}
-                className="flex items-center gap-2 text-sm font-mono text-slate-900 hover:text-brand-600"
+                className="inline-flex items-center gap-2 font-mono text-xs text-black hover:text-[#1A2FFB] cursor-pointer"
               >
-                {order?.id?.slice(0, 12)}...
-                <Copy className="w-3 h-3" />
+                {order?.id?.slice(0, 14)}
+                <Copy className="w-3.5 h-3.5 text-[#686E7E]" />
               </button>
             </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center shadow-sm">
-                  <Wifi className="w-5 h-5 text-brand-600" />
-                </div>
-                <div>
-                  <p className="font-medium text-slate-900">
-                    {order?.bundle?.volume}
-                  </p>
-                  <p className="text-sm text-slate-500">
-                    {order?.bundle?.network} • {order?.bundle?.validity}
-                  </p>
-                </div>
-                <Badge variant="primary" className="ml-auto">
-                  {formatCurrency(order?.pricePaid)}
-                </Badge>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center shadow-sm">
-                  <Phone className="w-5 h-5 text-brand-600" />
-                </div>
-                <div>
-                  <p className="font-medium text-slate-900">
-                    {order?.customerPhone}
-                  </p>
-                  <p className="text-sm text-slate-500">Recipient phone</p>
-                </div>
+            <div className="flex items-center justify-between py-3 border-b border-[#E4E6EF]">
+              <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                Bundle
+              </span>
+              <div className="flex items-center gap-2">
+                <CarrierLogo network={order?.bundle?.network} size="sm" />
+                <span className="text-sm font-medium text-black">
+                  {order?.bundle?.volume}
+                </span>
               </div>
             </div>
-
+            <div className="flex items-center justify-between py-3 border-b border-[#E4E6EF]">
+              <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                Recipient
+              </span>
+              <span className="font-mono text-sm text-black">
+                {order?.customerPhone}
+              </span>
+            </div>
+            <div className="flex items-center justify-between py-3 border-b border-[#E4E6EF]">
+              <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                Amount paid
+              </span>
+              <span className="font-mono text-sm font-medium text-black tabular-nums">
+                {formatCurrency(order?.pricePaid)}
+              </span>
+            </div>
             {order?.createdAt && (
-              <div className="mt-4 pt-4 border-t border-slate-200 text-sm text-slate-500">
-                Ordered on {formatDate(order.createdAt)}
+              <div className="flex items-center justify-between py-3 border-b border-[#E4E6EF]">
+                <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                  Date
+                </span>
+                <span className="text-xs text-[#686E7E]">
+                  {formatDate(order.createdAt)}
+                </span>
               </div>
             )}
           </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+            <Button
+              variant="secondary"
+              onClick={() => refetch()}
+              className="w-full sm:flex-1"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Refresh status
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => navigate(-1)}
+              className="w-full sm:flex-1"
+            >
+              Back to store
+            </Button>
+          </div>
         </Card>
 
-        {/* Actions */}
-        <div className="animate-fade-in-up animation-delay-150 flex flex-col sm:flex-row gap-3 justify-center">
-          <Button variant="outline" onClick={() => refetch()} className="gap-2">
-            <Loader2 className="w-4 h-4" />
-            Refresh Status
-          </Button>
-          <Button
-            className="shimmer-sweep gap-2 w-full sm:w-auto"
-            onClick={() => navigate(-1)}
-          >
-            Back
-            <ArrowRight className="w-4 h-4" />
-          </Button>
-        </div>
-
-        {/* Help Text */}
         {order?.status === "pending" && (
-          <Card className="animate-fade-in-up animation-delay-300 mt-6 p-4 rounded-2xl bg-amber-50 border-amber-200">
-            <div className="flex items-center gap-3 mb-2">
-              {isPolling && (
-                <Loader2 className="w-4 h-4 text-amber-600 animate-spin" />
-              )}
-              <p className="text-sm font-medium text-amber-800">
-                {isPolling
-                  ? "Checking payment status..."
-                  : "Waiting for payment confirmation"}
-              </p>
-            </div>
-            <p className="text-sm text-amber-700">
-              If you've completed the payment, please wait a moment. We're
-              verifying your payment with Paystack. This usually takes a few
-              seconds.
-            </p>
-          </Card>
-        )}
-
-        {order?.status === "completed" && (
-          <Card className="animate-fade-in-up animation-delay-300 mt-6 p-4 rounded-2xl bg-action-50 border-action-200">
-            <p className="text-sm text-action-800 text-center">
-              🎉 Your data bundle has been delivered! Check your phone for
-              confirmation.
-            </p>
-          </Card>
-        )}
-
-        {order?.status === "failed" && (
-          <Card className="animate-fade-in-up animation-delay-300 mt-6 p-4 rounded-2xl bg-red-50 border-red-200">
-            <p className="text-sm text-red-800 text-center">
-              If you were charged, please contact support with your Order ID for
-              a refund.
-            </p>
-          </Card>
+          <div className="p-4 rounded-[16px] bg-[#FEF3C7] text-xs text-[#B45309] flex items-center gap-3">
+            {isPolling && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+            <span>
+              {isPolling
+                ? "Checking payment status automatically. This usually takes a few seconds."
+                : "Waiting for payment confirmation from the payment gateway."}
+            </span>
+          </div>
         )}
       </main>
     </div>

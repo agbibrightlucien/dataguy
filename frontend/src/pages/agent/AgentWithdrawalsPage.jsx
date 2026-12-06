@@ -4,19 +4,23 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
-  ArrowDownToLine,
   Plus,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  CheckCircle,
-  XCircle,
   Loader2,
-  Phone,
+  CheckCircle,
   AlertTriangle,
 } from "lucide-react";
-import { Card, Button, Input, Badge, Modal, EmptyState, Reveal } from "../../components/ui";
+import {
+  Card,
+  Button,
+  Input,
+  Badge,
+  Modal,
+  EmptyState,
+  Reveal,
+} from "../../components/ui";
 import { withdrawalsApi, walletApi } from "../../api";
 import { formatCurrency, formatDate } from "../../utils/formatters";
 import { MOBILE_MONEY_NETWORKS } from "../../utils/constants";
@@ -25,14 +29,13 @@ import { useCountUp } from "../../hooks";
 import toast from "react-hot-toast";
 
 const WITHDRAWAL_STATUSES = {
-  pending: { label: "Pending", color: "warning", icon: Clock },
-  processing: { label: "Processing", color: "primary", icon: Loader2 },
-  completed: { label: "Completed", color: "success", icon: CheckCircle },
-  rejected: { label: "Rejected", color: "danger", icon: XCircle },
-  failed: { label: "Failed", color: "danger", icon: XCircle },
+  pending: { label: "Pending", variant: "warning" },
+  processing: { label: "Processing", variant: "warning" },
+  completed: { label: "Paid", variant: "success" },
+  rejected: { label: "Rejected", variant: "danger" },
+  failed: { label: "Failed", variant: "danger" },
 };
 
-// Validation schema
 const momoWithdrawalSchema = z.object({
   amount: z
     .string()
@@ -50,14 +53,12 @@ export default function AgentWithdrawalsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [selectedWithdrawal, setSelectedWithdrawal] = useState(null);
-  
   const [isVerifying, setIsVerifying] = useState(false);
   const [verifiedName, setVerifiedName] = useState("");
 
   const limit = 10;
   const queryClient = useQueryClient();
 
-  // Fetch wallet balance
   const { data: walletData } = useQuery({
     queryKey: ["wallet"],
     queryFn: walletApi.getBalance,
@@ -66,9 +67,10 @@ export default function AgentWithdrawalsPage() {
   const balance = walletData?.data?.wallet?.balance || 0;
   const disableWithdrawals = walletData?.data?.disableWithdrawals || false;
   const withdrawalFlatFee = parseFloat(walletData?.data?.withdrawalFlatFee || 0.5);
-  const withdrawalFeePercentage = parseFloat(walletData?.data?.withdrawalFeePercentage || 2.0);
+  const withdrawalFeePercentage = parseFloat(
+    walletData?.data?.withdrawalFeePercentage || 2.0
+  );
 
-  // Fetch withdrawals
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["myWithdrawals", page, statusFilter],
     queryFn: () =>
@@ -86,7 +88,6 @@ export default function AgentWithdrawalsPage() {
     pages: paginationData.totalPages || paginationData.pages || 1,
   };
 
-  // Form setup
   const {
     register,
     handleSubmit,
@@ -105,28 +106,25 @@ export default function AgentWithdrawalsPage() {
     },
   });
 
-  const animatedBalance = useCountUp(balance, { start: true, duration: 1200 });
-
+  const animatedBalance = useCountUp(balance, { start: true, duration: 1000 });
   const amountVal = watch("amount");
   const inputAmt = parseFloat(amountVal || "0");
-  const calculatedFee = isNaN(inputAmt) || inputAmt <= 0
-    ? 0
-    : Math.max(withdrawalFlatFee, inputAmt * (withdrawalFeePercentage / 100));
+  const calculatedFee =
+    isNaN(inputAmt) || inputAmt <= 0
+      ? 0
+      : Math.max(withdrawalFlatFee, inputAmt * (withdrawalFeePercentage / 100));
   const netPayout = Math.max(0, inputAmt - calculatedFee);
 
-  // Withdraw mutation
   const withdrawMutation = useMutation({
-    mutationFn: (data) => {
-      const payload = {
-        amount: parseFloat(data.amount),
-        accountNumber: data.accountNumber,
-        accountName: data.accountName,
-        mobileNetwork: data.mobileNetwork,
-      };
-      return withdrawalsApi.create(payload);
-    },
+    mutationFn: (formData) =>
+      withdrawalsApi.create({
+        amount: parseFloat(formData.amount),
+        accountNumber: formData.accountNumber,
+        accountName: formData.accountName,
+        mobileNetwork: formData.mobileNetwork,
+      }),
     onSuccess: () => {
-      toast.success("Withdrawal automatically processed");
+      toast.success("Withdrawal processed.");
       setShowWithdrawModal(false);
       reset();
       setVerifiedName("");
@@ -137,8 +135,8 @@ export default function AgentWithdrawalsPage() {
       toast.error(
         getErrorMessage(
           error,
-          "Unable to process withdrawal request. Please check your details and try again.",
-        ),
+          "Unable to process withdrawal request. Check your details and try again."
+        )
       );
     },
   });
@@ -146,68 +144,53 @@ export default function AgentWithdrawalsPage() {
   const verifyAccountName = async () => {
     const { accountNumber, mobileNetwork } = getValues();
     if (!accountNumber || !mobileNetwork) {
-       toast.error("Please enter network and phone number first");
-       return;
+      toast.error("Enter network and phone number first.");
+      return;
     }
-    
-    // Quick regex validation
-    if (!(/^0[235]\d{8}$/.test(accountNumber))) {
-       toast.error("Valid 10-digit number required");
-       return;
+    if (!/^0[235]\d{8}$/.test(accountNumber)) {
+      toast.error("Valid 10-digit Ghana phone number required.");
+      return;
     }
 
     try {
-       setIsVerifying(true);
-       setVerifiedName("");
-       setValue("accountName", "");
-       const res = await withdrawalsApi.verifyAccount({ accountNumber, mobileNetwork });
-       if (res.data?.accountName) {
-          setVerifiedName(res.data.accountName);
-          setValue("accountName", res.data.accountName, { shouldValidate: true });
-          toast.success("Name verified successfully");
-       } else {
-          toast.error("Could not verify name");
-       }
+      setIsVerifying(true);
+      setVerifiedName("");
+      setValue("accountName", "");
+      const res = await withdrawalsApi.verifyAccount({
+        accountNumber,
+        mobileNetwork,
+      });
+      if (res.data?.accountName) {
+        setVerifiedName(res.data.accountName);
+        setValue("accountName", res.data.accountName, { shouldValidate: true });
+        toast.success("Account name verified.");
+      } else {
+        toast.error("Could not verify account name.");
+      }
     } catch (err) {
-       toast.error(getErrorMessage(err, "Failed to verify account name"));
+      toast.error(getErrorMessage(err, "Failed to verify account name."));
     } finally {
-       setIsVerifying(false);
+      setIsVerifying(false);
     }
   };
 
-  const onSubmit = (data) => {
-    if (parseFloat(data.amount) > balance) {
-      toast.error("You don't have enough balance for this withdrawal.");
+  const onSubmit = (formData) => {
+    if (parseFloat(formData.amount) > balance) {
+      toast.error("Insufficient wallet balance for this withdrawal.");
       return;
     }
-    withdrawMutation.mutate(data);
-  };
-
-  const getStatusBadge = (status) => {
-    const statusInfo =
-      WITHDRAWAL_STATUSES[status] || WITHDRAWAL_STATUSES.pending;
-    const Icon = statusInfo.icon;
-    return (
-      <Badge
-        variant={statusInfo.color}
-        className="inline-flex items-center gap-1"
-      >
-        <Icon
-          className={`w-3 h-3 ${status === "processing" ? "animate-spin" : ""}`}
-        />
-        {statusInfo.label}
-      </Badge>
-    );
+    withdrawMutation.mutate(formData);
   };
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Withdrawals</h1>
-          <p className="text-slate-600 mt-1">
-            Request and track your withdrawals
+          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
+            Withdrawals
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Request Mobile Money payouts and track past transfers.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -217,178 +200,185 @@ export default function AgentWithdrawalsPage() {
             disabled={isFetching}
           >
             <RefreshCw
-              className={`w-4 h-4 mr-2 ${isFetching ? "animate-spin" : ""}`}
+              className={`w-4 h-4 ${isFetching ? "animate-spin" : ""}`}
             />
             Refresh
           </Button>
           <Button
             onClick={() => setShowWithdrawModal(true)}
             disabled={disableWithdrawals}
-            className="shimmer-sweep hover:-translate-y-0.5 transition-all"
           >
-            <Plus className="w-4 h-4 mr-2" />
-            Withdraw
+            <Plus className="w-4 h-4" />
+            Request payout
           </Button>
         </div>
       </div>
 
       {disableWithdrawals && (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
-          <div>
-            <h4 className="font-semibold text-amber-800 text-sm">Withdrawals Disabled</h4>
-            <p className="text-xs text-amber-700 mt-1 leading-relaxed">
-              Withdrawals are temporarily disabled due to current network disruptions. You cannot request new payouts at this time.
-            </p>
+        <div className="p-4 rounded-[16px] bg-[#FEF3C7] text-[#B45309] flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
+          <div className="text-xs leading-relaxed">
+            <span className="font-medium block mb-0.5">
+              Withdrawals temporarily paused
+            </span>
+            Payouts are currently disabled due to network maintenance. Try again later.
           </div>
         </div>
       )}
 
-      {/* Balance Card */}
-      <Reveal variant="scale" as={Card} className="p-6 bg-linear-to-br from-brand-600 via-brand-700 to-sky-600 text-white shadow-lg shadow-brand-600/20 relative overflow-hidden hover:-translate-y-1 hover:shadow-xl transition-all duration-300">
-        <ArrowDownToLine className="absolute right-3 bottom-3 w-24 h-24 text-white/10" />
-        <div className="flex items-center justify-between relative">
-          <div>
-            <p className="text-brand-100 text-sm mb-1">Available Balance</p>
-            <p className="font-display text-4xl font-bold tabular-nums">{formatCurrency(animatedBalance)}</p>
-          </div>
-          <Button
-            variant="secondary"
-            onClick={() => setShowWithdrawModal(true)}
-            className="bg-white text-brand-700 hover:bg-brand-50"
-            disabled={disableWithdrawals}
-          >
-            <ArrowDownToLine className="w-4 h-4 mr-2" />
-            Withdraw Funds
-          </Button>
+      {/* Obsidian Balance Banner */}
+      <Reveal
+        as={Card}
+        className="p-7 sm:p-8 bg-black text-white flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+      >
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#9BA0AE] mb-2">
+            Available for payout
+          </p>
+          <p className="font-display text-4xl sm:text-5xl font-normal text-white tabular-nums leading-none">
+            {formatCurrency(animatedBalance)}
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setShowWithdrawModal(true)}
+          disabled={disableWithdrawals}
+          className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-full bg-white text-black text-xs font-medium uppercase tracking-[0.06em] hover:bg-[#1A2FFB] hover:text-white transition-colors disabled:opacity-45 cursor-pointer"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-current" />
+          Withdraw funds
+        </button>
       </Reveal>
 
-      {/* Filters */}
-      <Reveal as={Card} delay={100} className="p-4">
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-600">Filter by status:</span>
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            className="h-9 px-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-          >
-            <option value="">All Status</option>
-            {Object.entries(WITHDRAWAL_STATUSES).map(([key, value]) => (
-              <option key={key} value={key}>
-                {value.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </Reveal>
-
-      {/* Withdrawals List */}
-      <Reveal as={Card} delay={200}>
-        <div className="divide-y divide-slate-100">
-          {isLoading ? (
-             <div className="space-y-0 divide-y divide-slate-100">
-                {[...Array(5)].map((_, i) => (
-                  <div key={i} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full h-[72px]">
-                    <div className="flex items-center gap-3">
-                       <div className="w-10 h-10 rounded-full bg-slate-200 animate-pulse"></div>
-                       <div className="flex flex-col gap-2">
-                          <div className="w-24 h-4 bg-slate-200 animate-pulse rounded"></div>
-                          <div className="w-40 h-3 bg-slate-200 animate-pulse rounded"></div>
-                       </div>
-                    </div>
-                    <div className="flex items-center gap-4 sm:justify-end">
-                       <div className="flex flex-col gap-2 items-end">
-                         <div className="w-16 h-5 bg-slate-200 animate-pulse rounded"></div>
-                         <div className="w-12 h-3 bg-slate-200 animate-pulse rounded"></div>
-                       </div>
-                       <div className="w-20 h-6 bg-slate-200 animate-pulse rounded-full"></div>
-                    </div>
-                  </div>
-                ))}
-             </div>
-          ) : withdrawals.length === 0 ? (
-            <div className="p-8">
-              <EmptyState
-                icon={ArrowDownToLine}
-                title="No withdrawals yet"
-                description="You haven't requested any withdrawals yet."
-                action={{
-                  label: "Withdraw Funds",
-                  onClick: () => setShowWithdrawModal(true),
+      {/* Withdrawals Table */}
+      <Reveal as={Card} delay={100} className="p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <h2 className="font-display text-xl font-normal text-black">
+            Payout history
+          </h2>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {[
+              { label: "All", value: "" },
+              ...Object.entries(WITHDRAWAL_STATUSES).map(([k, v]) => ({
+                label: v.label,
+                value: k,
+              })),
+            ].map((item) => (
+              <button
+                key={item.value || "all"}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(item.value);
+                  setPage(1);
                 }}
-              />
-            </div>
-          ) : (
-            withdrawals.map((withdrawal) => (
-              <div
-                key={withdrawal.id}
-                className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-brand-50/50 transition-colors cursor-pointer"
-                onClick={() => setSelectedWithdrawal(withdrawal)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                  statusFilter === item.value
+                    ? "bg-black text-white"
+                    : "bg-[#F0F1FA] text-[#181A20] hover:bg-[#E4E6EF]"
+                }`}
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full flex items-center justify-center bg-brand-100">
-                    <Phone className="w-5 h-5 text-brand-600" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-slate-900">
-                      {withdrawal.mobileNetwork} Mobile Money
-                    </p>
-                    <p className="text-sm text-slate-500">
-                      {withdrawal.accountNumber} • {withdrawal.accountName}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4 sm:text-right">
-                  <div>
-                    <p className="font-semibold text-slate-900">
-                      {formatCurrency(withdrawal.amount)}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {formatDate(withdrawal.createdAt)}
-                    </p>
-                  </div>
-                  {getStatusBadge(withdrawal.status)}
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="py-10 text-center text-sm text-[#686E7E]">
+            Loading withdrawals...
+          </div>
+        ) : withdrawals.length === 0 ? (
+          <EmptyState
+            icon="empty"
+            title="No withdrawals yet"
+            description="Request your first Mobile Money payout whenever you have earnings ready."
+            action={
+              disableWithdrawals ? undefined : () => setShowWithdrawModal(true)
+            }
+            actionLabel="Request payout"
+          />
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="lusion-table">
+                <thead>
+                  <tr>
+                    <th className="text-left">Network</th>
+                    <th className="text-left">Account Number</th>
+                    <th className="text-left">Account Name</th>
+                    <th className="text-center">Status</th>
+                    <th className="text-right">Amount</th>
+                    <th className="text-right">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {withdrawals.map((w) => {
+                    const meta =
+                      WITHDRAWAL_STATUSES[w.status] ||
+                      WITHDRAWAL_STATUSES.pending;
+                    return (
+                      <tr
+                        key={w.id}
+                        onClick={() => setSelectedWithdrawal(w)}
+                        className="cursor-pointer"
+                      >
+                        <td className="font-medium text-black">
+                          {w.mobileNetwork}
+                        </td>
+                        <td className="font-mono text-xs text-black">
+                          {w.accountNumber}
+                        </td>
+                        <td className="text-[#181A20]">{w.accountName}</td>
+                        <td className="text-center">
+                          <Badge variant={meta.variant} size="sm">
+                            {meta.label}
+                          </Badge>
+                        </td>
+                        <td className="text-right font-mono text-xs font-medium text-black tabular-nums">
+                          {formatCurrency(w.amount)}
+                        </td>
+                        <td className="text-right font-mono text-xs text-[#686E7E] whitespace-nowrap">
+                          {formatDate(w.createdAt)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {pagination.pages > 1 && (
+              <div className="flex items-center justify-between pt-5 mt-2">
+                <p className="font-mono text-xs text-[#686E7E]">
+                  Page {page} of {pagination.pages}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      setPage((p) => Math.min(pagination.pages, p + 1))
+                    }
+                    disabled={page === pagination.pages}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
                 </div>
               </div>
-            ))
-          )}
-        </div>
-
-        {/* Pagination */}
-        {pagination.pages > 1 && (
-          <div className="flex items-center justify-between p-4 border-t border-slate-100">
-            <p className="text-sm text-slate-600">
-              Page {page} of {pagination.pages}
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setPage((p) => Math.min(pagination.pages, p + 1))
-                }
-                disabled={page === pagination.pages}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
+            )}
+          </>
         )}
       </Reveal>
 
-      {/* Withdraw Modal */}
+      {/* Request Withdrawal Modal */}
       <Modal
         isOpen={showWithdrawModal}
         onClose={() => {
@@ -396,25 +386,22 @@ export default function AgentWithdrawalsPage() {
           reset();
           setVerifiedName("");
         }}
-        title="Request Auto-Withdrawal"
+        title="Request payout"
+        description="Verify your Mobile Money account to receive an instant transfer."
       >
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <p className="text-sm text-slate-600 pb-2 border-b border-slate-100">
-            Your withdrawal will be processed instantly via Mobile Money.
-          </p>
-
-          {/* Mobile Money Fields */}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Network
+            <label className="block text-[13px] font-medium text-[#181A20] mb-1.5">
+              Mobile Money network
             </label>
             <select
               {...register("mobileNetwork")}
               onChange={(e) => {
+                register("mobileNetwork").onChange(e);
                 setVerifiedName("");
                 setValue("accountName", "");
               }}
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+              className="w-full h-12 px-4 rounded-[14px] bg-[#F0F1FA] text-sm text-black focus:outline-none focus:bg-white focus:ring-1 focus:ring-black"
             >
               {MOBILE_MONEY_NETWORKS.map((network) => (
                 <option key={network} value={network}>
@@ -425,88 +412,93 @@ export default function AgentWithdrawalsPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Phone Number
+            <label className="block text-[13px] font-medium text-[#181A20] mb-1.5">
+              Phone number
             </label>
             <div className="flex gap-2">
-              <Input
-                {...register("accountNumber")}
-                placeholder="0241234567"
-                onChange={(e) => {
-                   setVerifiedName("");
-                   setValue("accountName", "");
-                }}
-                className="flex-1"
-                error={errors.accountNumber?.message}
-              />
-              <Button 
-                 type="button"
-                 variant="secondary"
-                 disabled={isVerifying || !!verifiedName}
-                 onClick={verifyAccountName}
+              <div className="flex-1">
+                <Input
+                  {...register("accountNumber")}
+                  placeholder="0241234567"
+                  className="font-mono"
+                  onChange={(e) => {
+                    register("accountNumber").onChange(e);
+                    setVerifiedName("");
+                    setValue("accountName", "");
+                  }}
+                  error={errors.accountNumber?.message}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isVerifying || !!verifiedName}
+                onClick={verifyAccountName}
+                className="h-12 shrink-0"
               >
-                 {isVerifying ? <Loader2 className="w-4 h-4 animate-spin" /> : "Verify Name"}
+                {isVerifying ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  "Verify"
+                )}
               </Button>
             </div>
           </div>
 
           {verifiedName && (
-             <div className="p-3 bg-action-50 border border-action-200 rounded-xl flex items-center gap-2">
-               <CheckCircle className="w-4 h-4 text-action-600 shrink-0" />
-               <div>
-                 <p className="text-xs text-action-700 uppercase tracking-wide">Verified Name</p>
-                 <p className="text-sm font-medium text-action-900 mt-1">{verifiedName}</p>
-               </div>
-             </div>
+            <div className="p-3.5 rounded-[14px] bg-[#ECFDF5] text-[#15803D] flex items-center gap-2.5 text-sm">
+              <CheckCircle className="w-4 h-4 shrink-0" />
+              <div>
+                <span className="font-mono text-[10px] uppercase tracking-[0.06em] block">
+                  Verified name
+                </span>
+                <span className="font-medium text-black">{verifiedName}</span>
+              </div>
+            </div>
           )}
 
-          {/* Amount */}
           {verifiedName && (
-             <div>
-               <label className="block text-sm font-medium text-slate-700 mb-1">
-                 Amount (GHS)
-               </label>
-               <Input
-                 {...register("amount")}
-                 type="number"
-                 step="0.01"
-                 placeholder="Enter amount"
-                 error={errors.amount?.message}
-               />
-               <p className="text-xs text-slate-500 mt-1">
-                 Available: {formatCurrency(balance)}
-               </p>
-               {errors.amount &&
-                 parseFloat(getValues("amount") || "0") > balance && (
-                   <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
-                     <AlertTriangle className="w-3 h-3" />
-                     Insufficient balance
-                   </p>
-                 )}
-               {inputAmt > 0 && (
-                  <div className="p-3.5 bg-brand-50/60 border border-brand-100 rounded-xl space-y-2 text-sm mt-3">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Gross Withdrawal:</span>
-                      <span className="font-medium text-slate-950">{formatCurrency(inputAmt)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Network Charges (Fee):</span>
-                      <span className="font-medium text-amber-700">-{formatCurrency(calculatedFee)}</span>
-                    </div>
-                    <div className="flex justify-between border-t border-brand-100 pt-2 font-semibold">
-                      <span className="text-slate-800">You Will Receive (Net Payout):</span>
-                      <span className="font-display text-action-600 font-bold text-base">{formatCurrency(netPayout)}</span>
-                    </div>
+            <div className="space-y-3">
+              <Input
+                label="Amount (GHS)"
+                type="number"
+                step="0.01"
+                placeholder="Enter amount"
+                className="font-mono"
+                helperText={`Available: ${formatCurrency(balance)}`}
+                error={errors.amount?.message}
+                {...register("amount")}
+              />
+
+              {inputAmt > 0 && (
+                <div className="border-t border-[#E4E6EF] pt-2 text-xs space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-[#686E7E]">Gross amount</span>
+                    <span className="font-mono text-black tabular-nums">
+                      {formatCurrency(inputAmt)}
+                    </span>
                   </div>
-               )}
-             </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#686E7E]">Network fee</span>
+                    <span className="font-mono text-[#B45309] tabular-nums">
+                      -{formatCurrency(calculatedFee)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-[#E4E6EF] text-sm font-medium">
+                    <span className="text-black">Net payout</span>
+                    <span className="font-mono text-[#15803D] tabular-nums">
+                      {formatCurrency(netPayout)}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
-          {/* Submit */}
-          <div className="flex gap-3 pt-4">
+          <div className="flex gap-3 pt-3">
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               className="flex-1"
               onClick={() => {
                 setShowWithdrawModal(false);
@@ -520,8 +512,9 @@ export default function AgentWithdrawalsPage() {
               type="submit"
               className="flex-1"
               disabled={withdrawMutation.isPending || !verifiedName}
+              isLoading={withdrawMutation.isPending}
             >
-              {withdrawMutation.isPending ? "Processing..." : "Confirm & Withdraw"}
+              Confirm payout
             </Button>
           </div>
         </form>
@@ -531,94 +524,46 @@ export default function AgentWithdrawalsPage() {
       <Modal
         isOpen={!!selectedWithdrawal}
         onClose={() => setSelectedWithdrawal(null)}
-        title="Withdrawal Details"
+        title="Payout details"
       >
         {selectedWithdrawal && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Requested Amount (Gross)
-                </p>
-                <p className="text-sm font-semibold mt-1">
-                  {formatCurrency(selectedWithdrawal.amount)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Network Charges
-                </p>
-                <p className="text-sm font-semibold mt-1">
-                  {formatCurrency(selectedWithdrawal.fee || 0)}
-                </p>
-              </div>
-              <div className="col-span-2 border-t border-slate-100 pt-3">
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Net Payout (Amount to Receive)
-                </p>
-                <p className="font-display text-xl font-bold text-action-600 mt-1">
-                  {formatCurrency(parseFloat(selectedWithdrawal.amount) - parseFloat(selectedWithdrawal.fee || 0))}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Status
-                </p>
-                <div className="mt-1">
-                  {getStatusBadge(selectedWithdrawal.status)}
+            <div className="border-t border-[#E4E6EF]">
+              {[
+                ["Gross amount", formatCurrency(selectedWithdrawal.amount)],
+                ["Network fee", formatCurrency(selectedWithdrawal.fee || 0)],
+                [
+                  "Net payout",
+                  formatCurrency(
+                    parseFloat(selectedWithdrawal.amount) -
+                      parseFloat(selectedWithdrawal.fee || 0)
+                  ),
+                ],
+                ["Network", selectedWithdrawal.mobileNetwork],
+                ["Account number", selectedWithdrawal.accountNumber],
+                ["Account name", selectedWithdrawal.accountName],
+                ["Date", formatDate(selectedWithdrawal.createdAt, true)],
+              ].map(([k, v]) => (
+                <div
+                  key={k}
+                  className="flex justify-between py-2.5 border-b border-[#E4E6EF] text-sm"
+                >
+                  <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                    {k}
+                  </span>
+                  <span className="font-mono text-xs text-black">{v}</span>
                 </div>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Method
-                </p>
-                <p className="text-sm mt-1">Mobile Money</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Network
-                </p>
-                <p className="text-sm mt-1">
-                  {selectedWithdrawal.mobileNetwork}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Account Number
-                </p>
-                <p className="text-sm mt-1">
-                  {selectedWithdrawal.accountNumber}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Account Name
-                </p>
-                <p className="text-sm mt-1">{selectedWithdrawal.accountName}</p>
-              </div>
-              <div className="col-span-2">
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Requested On
-                </p>
-                <p className="text-sm mt-1">
-                  {formatDate(selectedWithdrawal.createdAt, true)}
-                </p>
-              </div>
+              ))}
             </div>
 
             {selectedWithdrawal.adminNote && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
-                <p className="text-xs text-red-600 uppercase tracking-wide">
-                  Note
-                </p>
-                <p className="text-sm text-red-800 mt-1">
-                  {selectedWithdrawal.adminNote}
-                </p>
+              <div className="p-3.5 rounded-[12px] bg-[#FEF2F2] text-xs text-[#DC2626]">
+                {selectedWithdrawal.adminNote}
               </div>
             )}
 
             <Button
-              variant="outline"
+              variant="secondary"
               className="w-full"
               onClick={() => setSelectedWithdrawal(null)}
             >

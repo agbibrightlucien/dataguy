@@ -5,7 +5,7 @@ import {
   MousePointerClick,
   Smartphone,
   Activity,
-  ArrowLeft
+  ArrowLeft,
 } from "lucide-react";
 import {
   LineChart,
@@ -18,10 +18,12 @@ import {
   Legend,
   PieChart,
   Pie,
-  Cell
+  Cell,
 } from "recharts";
 import { adminApi } from "../../api/admin";
-import { Reveal } from "../../components/ui";
+import { Card, Button, Spinner, Reveal } from "../../components/ui";
+
+const DEVICE_COLORS = ["#000000", "#1A2FFB", "#686E7E", "#C5C9D6"];
 
 export const AdminAnalyticsPage = () => {
   const [data, setData] = useState({ stats: null, chartData: [] });
@@ -45,23 +47,24 @@ export const AdminAnalyticsPage = () => {
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64">
-        <div className="w-10 h-10 border-4 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
+        <Spinner size="lg" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="bg-red-50 text-red-600 p-6 rounded-xl border border-red-100 flex flex-col items-center">
-        <Activity className="w-10 h-10 mb-4 opacity-50" />
-        <p className="font-medium text-lg">{error}</p>
-        <button
+      <Card className="p-8 flex flex-col items-center text-center">
+        <Activity className="w-8 h-8 text-[#C62828] mb-3" />
+        <p className="font-medium text-black">{error}</p>
+        <Button
           onClick={() => window.location.reload()}
-          className="mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
+          variant="primary"
+          className="mt-4"
         >
           Try Again
-        </button>
-      </div>
+        </Button>
+      </Card>
     );
   }
 
@@ -69,195 +72,283 @@ export const AdminAnalyticsPage = () => {
 
   return (
     <div className="space-y-6">
-      <div className="animate-fade-in-up flex items-center gap-4">
+      <div className="flex items-start gap-3">
         <Link
           to="/admin"
-          className="p-2 hover:bg-brand-50 rounded-xl transition-colors"
+          className="mt-1 p-2.5 bg-white rounded-full lusion-shadow text-black hover:bg-black hover:text-white transition-colors"
         >
-          <ArrowLeft className="w-5 h-5 text-slate-500" />
+          <ArrowLeft className="w-4 h-4" />
         </Link>
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900">Platform Analytics</h1>
-          <p className="text-slate-500">Live traffic and conversion metrics perfectly tracked via internal DB engine.</p>
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#686E7E]">
+            Telemetry
+          </p>
+          <h1 className="text-3xl font-normal tracking-[-0.03em] text-black mt-0.5">
+            Platform Analytics
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Web visits, USSD dials, and conversion activity over the last 30 days.
+          </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <Reveal variant="scale" delay={0}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <Reveal delay={0}>
           <MetricCard
-            title="Total Page Views (30d)"
-            value={stats?.totalPageViews || 0}
-            icon={<MousePointerClick className="w-6 h-6 text-action-600" />}
-            bgColor="bg-emerald-50"
+            title="Page Views (30d)"
+            value={(stats?.totalPageViews || 0).toLocaleString()}
+            icon={<MousePointerClick className="w-4 h-4 text-[#686E7E]" />}
           />
         </Reveal>
-        <Reveal variant="scale" delay={80}>
+        <Reveal delay={50}>
           <MetricCard
             title="Unique Visitors (30d)"
-            value={stats?.uniqueVisitors || 0}
-            icon={<Users className="w-6 h-6 text-brand-600" />}
-            bgColor="bg-brand-50"
+            value={(stats?.uniqueVisitors || 0).toLocaleString()}
+            icon={<Users className="w-4 h-4 text-[#686E7E]" />}
           />
         </Reveal>
-        <Reveal variant="scale" delay={160}>
+        <Reveal delay={100}>
           <MetricCard
-            title="Total USSD Dials (30d)"
-            value={stats?.ussdDials || 0}
-            icon={<Smartphone className="w-6 h-6 text-sky-600" />}
-            bgColor="bg-sky-50"
+            title="USSD Dials (30d)"
+            value={(stats?.ussdDials || 0).toLocaleString()}
+            icon={<Smartphone className="w-4 h-4 text-[#686E7E]" />}
           />
         </Reveal>
-        <Reveal variant="scale" delay={240}>
-          <MetricCard
-            title="Conversion Rate"
-            value={`${stats?.conversionRate || "0.00"}%`}
-            icon={<Activity className="w-6 h-6 text-amber-600" />}
-            bgColor="bg-amber-50"
-          />
+        <Reveal delay={150}>
+          <Card className="p-6 bg-black text-white">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#A0A5B5]">
+                Conversion Rate
+              </p>
+              <Activity className="w-4 h-4 text-[#4ADE80]" />
+            </div>
+            <h3 className="text-2xl font-mono font-medium text-white">
+              {stats?.conversionRate || "0.00"}%
+            </h3>
+          </Card>
         </Reveal>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Reveal className="col-span-1 lg:col-span-2">
-        <div className="bg-white p-6 rounded-2xl border border-slate-200">
-          <div className="mb-6">
-             <h3 className="font-display text-lg font-semibold text-slate-900">Traffic Trends (Last 7 Days)</h3>
-             <p className="text-sm text-slate-500">Compare web visits against offline USSD dial usage.</p>
-          </div>
-          <div className="h-[400px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fill: '#64748B'}} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748B'}} />
-                <Tooltip
-                  contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                />
-                <Legend verticalAlign="top" height={36}/>
-                <Line type="monotone" name="Web Views" dataKey="views" stroke="#1E3C66" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 8 }} />
-                <Line type="monotone" name="Unique Web Users" dataKey="unique" stroke="#059669" strokeWidth={3} dot={{ r: 4 }} />
-                <Line type="monotone" name="USSD Dials" dataKey="ussd" stroke="#D97706" strokeWidth={3} dot={{ r: 4 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+          <Card className="p-6">
+            <div className="mb-5">
+              <h3 className="text-xs font-mono uppercase tracking-[0.12em] text-[#686E7E]">
+                Traffic Trends (Last 7 Days)
+              </h3>
+              <p className="text-xs text-[#686E7E] mt-1">
+                Compare web visits against offline USSD dial activity.
+              </p>
+            </div>
+            <div className="h-[360px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={chartData}
+                  margin={{ top: 5, right: 20, left: 0, bottom: 5 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#E4E6EF"
+                  />
+                  <XAxis
+                    dataKey="date"
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#686E7E", fontSize: 11 }}
+                  />
+                  <YAxis
+                    axisLine={false}
+                    tickLine={false}
+                    tick={{ fill: "#686E7E", fontSize: 11 }}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: "12px",
+                      border: "1px solid #E4E6EF",
+                      boxShadow: "0 10px 30px rgba(0,0,0,0.06)",
+                    }}
+                  />
+                  <Legend verticalAlign="top" height={36} wrapperStyle={{ fontSize: "11px" }} />
+                  <Line
+                    type="monotone"
+                    name="Web Views"
+                    dataKey="views"
+                    stroke="#000000"
+                    strokeWidth={2.5}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 6 }}
+                  />
+                  <Line
+                    type="monotone"
+                    name="Unique Web Users"
+                    dataKey="unique"
+                    stroke="#1A2FFB"
+                    strokeWidth={2.5}
+                    dot={{ r: 3 }}
+                  />
+                  <Line
+                    type="monotone"
+                    name="USSD Dials"
+                    dataKey="ussd"
+                    stroke="#686E7E"
+                    strokeWidth={2}
+                    strokeDasharray="4 4"
+                    dot={{ r: 3 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
         </Reveal>
 
-        <Reveal delay={120}>
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 flex flex-col">
-          <div className="mb-4">
-            <h3 className="font-display text-lg font-semibold text-slate-900">Device Analytics</h3>
-            <p className="text-sm text-slate-500">Traffic breakdown by hardware.</p>
-          </div>
-          <div className="h-[300px]">
-             <ResponsiveContainer width="100%" height="100%">
+        <Reveal delay={80}>
+          <Card className="p-6 flex flex-col">
+            <div className="mb-4">
+              <h3 className="text-xs font-mono uppercase tracking-[0.12em] text-[#686E7E]">
+                Device Breakdown
+              </h3>
+              <p className="text-xs text-[#686E7E] mt-1">
+                Traffic split by device type.
+              </p>
+            </div>
+            <div className="h-[300px]">
+              <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={stats?.deviceBreakdown || []}
                     cx="50%"
                     cy="50%"
-                    innerRadius={60}
-                    outerRadius={100}
-                    paddingAngle={5}
+                    innerRadius={58}
+                    outerRadius={95}
+                    paddingAngle={4}
                     dataKey="value"
+                    stroke="none"
                   >
                     {(stats?.deviceBreakdown || []).map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={["#1E3C66", "#059669", "#D97706", "#DC2626"][index % 4]} />
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={DEVICE_COLORS[index % DEVICE_COLORS.length]}
+                      />
                     ))}
                   </Pie>
                   <Tooltip
-                    formatter={(value) => [`${value} Uses`, 'Impressions']}
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                    formatter={(value) => [`${value} Uses`, "Impressions"]}
+                    contentStyle={{
+                      borderRadius: "12px",
+                      border: "1px solid #E4E6EF",
+                      boxShadow: "0 10px 30px rgba(0,0,0,0.06)",
+                    }}
                   />
-                  <Legend verticalAlign="bottom" height={36}/>
+                  <Legend verticalAlign="bottom" height={36} wrapperStyle={{ fontSize: "11px" }} />
                 </PieChart>
-             </ResponsiveContainer>
-          </div>
-        </div>
+              </ResponsiveContainer>
+            </div>
+          </Card>
         </Reveal>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Top Agents */}
         <Reveal>
-        <div className="bg-white p-6 rounded-2xl border border-slate-200">
-          <div className="mb-4">
-             <h3 className="font-display text-lg font-semibold text-slate-900">Top Performing Agents</h3>
-             <p className="text-sm text-slate-500">Highest traffic drivers across 30 days.</p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500 text-sm bg-brand-50/40">
-                  <th className="pb-3 pt-2 px-2 font-medium">Agent</th>
-                  <th className="pb-3 pt-2 px-2 font-medium">Code</th>
-                  <th className="pb-3 pt-2 px-2 font-medium text-right">Traffic Generated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(stats?.topAgents || []).map((agent, i) => (
-                  <tr key={i} className="border-b border-slate-100 last:border-0 hover:bg-brand-50/50 transition-colors">
-                    <td className="py-4 px-2 text-sm font-medium text-slate-900 break-words">{agent.name}</td>
-                    <td className="py-4 px-2 text-sm font-mono text-slate-500 break-all">{agent.code}</td>
-                    <td className="py-4 px-2 text-sm text-right font-bold text-brand-600">{agent.views.toLocaleString()}</td>
-                  </tr>
-                ))}
-                {(!stats?.topAgents || stats.topAgents.length === 0) && (
+          <Card className="overflow-hidden">
+            <div className="px-6 py-5 border-b border-[#E4E6EF]">
+              <h3 className="text-xs font-mono uppercase tracking-[0.12em] text-[#686E7E]">
+                Top Performing Agents
+              </h3>
+              <p className="text-xs text-[#686E7E] mt-1">
+                Highest storefront visits across 30 days.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="lusion-table w-full text-left text-sm">
+                <thead>
                   <tr>
-                    <td colSpan={3} className="py-8 text-center text-slate-500">No agent data recorded yet.</td>
+                    <th>Agent</th>
+                    <th>Code</th>
+                    <th className="text-right">Visits</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                </thead>
+                <tbody>
+                  {(stats?.topAgents || []).map((agent, i) => (
+                    <tr key={i}>
+                      <td className="font-medium text-black break-words">
+                        {agent.name}
+                      </td>
+                      <td className="font-mono text-xs text-[#686E7E] break-all">
+                        {agent.code}
+                      </td>
+                      <td className="text-right font-mono font-medium text-black">
+                        {agent.views.toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                  {(!stats?.topAgents || stats.topAgents.length === 0) && (
+                    <tr>
+                      <td colSpan={3} className="py-8 text-center text-[#686E7E]">
+                        No agent traffic recorded yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </Reveal>
 
-        {/* Top Paths */}
-        <Reveal delay={100}>
-        <div className="bg-white p-6 rounded-2xl border border-slate-200">
-          <div className="mb-4">
-             <h3 className="font-display text-lg font-semibold text-slate-900">Popular Paths</h3>
-             <p className="text-sm text-slate-500">Most visited URLs & Entry Points.</p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500 text-sm bg-brand-50/40">
-                  <th className="pb-3 pt-2 px-2 font-medium">URL Source</th>
-                  <th className="pb-3 pt-2 px-2 font-medium text-right">Footprints</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(stats?.topPaths || []).map((path, i) => (
-                  <tr key={i} className="border-b border-slate-100 last:border-0 hover:bg-brand-50/50 transition-colors">
-                    <td className="py-4 px-2 text-sm font-medium font-mono text-slate-700 break-all">{path.path}</td>
-                    <td className="py-4 px-2 text-sm text-right font-bold text-action-600">{path.views.toLocaleString()}</td>
-                  </tr>
-                ))}
-                {(!stats?.topPaths || stats.topPaths.length === 0) && (
+        <Reveal delay={80}>
+          <Card className="overflow-hidden">
+            <div className="px-6 py-5 border-b border-[#E4E6EF]">
+              <h3 className="text-xs font-mono uppercase tracking-[0.12em] text-[#686E7E]">
+                Popular Paths
+              </h3>
+              <p className="text-xs text-[#686E7E] mt-1">
+                Most visited URLs and entry points.
+              </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="lusion-table w-full text-left text-sm">
+                <thead>
                   <tr>
-                    <td colSpan={2} className="py-8 text-center text-slate-500">No path data recorded yet.</td>
+                    <th>URL Path</th>
+                    <th className="text-right">Visits</th>
                   </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                </thead>
+                <tbody>
+                  {(stats?.topPaths || []).map((path, i) => (
+                    <tr key={i}>
+                      <td className="font-mono text-xs text-black break-all">
+                        {path.path}
+                      </td>
+                      <td className="text-right font-mono font-medium text-black">
+                        {path.views.toLocaleString()}
+                      </td>
+                    </tr>
+                  ))}
+                  {(!stats?.topPaths || stats.topPaths.length === 0) && (
+                    <tr>
+                      <td colSpan={2} className="py-8 text-center text-[#686E7E]">
+                        No path data recorded yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </Reveal>
       </div>
     </div>
   );
 };
 
-const MetricCard = ({ title, value, icon, bgColor }) => (
-  <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm shadow-slate-200/50 hover:-translate-y-1 hover:shadow-lg transition-all duration-300">
-    <div className="flex items-center gap-4">
-      <div className={`p-4 rounded-2xl ${bgColor}`}>{icon}</div>
-      <div>
-        <p className="text-sm font-medium text-slate-500">{title}</p>
-        <h3 className="font-display text-2xl font-bold text-slate-900">{value}</h3>
-      </div>
+const MetricCard = ({ title, value, icon }) => (
+  <Card className="p-6">
+    <div className="flex items-center justify-between mb-3">
+      <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-[#686E7E]">
+        {title}
+      </p>
+      {icon}
     </div>
-  </div>
+    <h3 className="text-2xl font-mono font-medium text-black">{value}</h3>
+  </Card>
 );

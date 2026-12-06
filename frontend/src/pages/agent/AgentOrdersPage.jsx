@@ -1,25 +1,32 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ShoppingCart,
   Search,
-  Filter,
   Eye,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
-  Clock,
-  CheckCircle,
-  XCircle,
-  Loader2,
-  ShieldCheck,
-  ShieldAlert,
 } from "lucide-react";
-import { Card, Button, Input, Badge, Modal, EmptyState, SkeletonTable, Reveal } from "../../components/ui";
+import {
+  Card,
+  Button,
+  Badge,
+  Modal,
+  EmptyState,
+  SkeletonTable,
+  Reveal,
+  CarrierLogo,
+} from "../../components/ui";
 import { useNavigate } from "react-router-dom";
 import { ordersApi } from "../../api";
 import { formatCurrency, formatDateTime } from "../../utils/formatters";
 import { NETWORKS, ORDER_STATUSES } from "../../utils/constants";
+
+const getStatusVariant = (status) => {
+  if (status === "completed") return "success";
+  if (status === "failed" || status === "cancelled") return "danger";
+  return "warning";
+};
 
 export default function AgentOrdersPage() {
   const navigate = useNavigate();
@@ -30,7 +37,6 @@ export default function AgentOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const limit = 10;
 
-  // Fetch orders
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ["myOrders", page, statusFilter, networkFilter],
     queryFn: () =>
@@ -49,42 +55,24 @@ export default function AgentOrdersPage() {
     pages: paginationData.totalPages || paginationData.pages || 1,
   };
 
-  // Filter by search locally
   const filteredOrders = searchQuery
     ? orders.filter(
         (order) =>
           order.customerPhone?.includes(searchQuery) ||
-          order.id?.toLowerCase().includes(searchQuery.toLowerCase()),
+          order.id?.toLowerCase().includes(searchQuery.toLowerCase())
       )
     : orders;
 
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case "completed":
-        return <CheckCircle className="w-4 h-4" />;
-      case "failed":
-      case "cancelled":
-        return <XCircle className="w-4 h-4" />;
-      case "processing":
-        return <Loader2 className="w-4 h-4 animate-spin" />;
-      default:
-        return <Clock className="w-4 h-4" />;
-    }
-  };
-
-  const getNetworkStyle = (network) => {
-    const networkData = NETWORKS.find((n) => n.value === network);
-    return networkData?.color || "bg-slate-500";
-  };
-
   return (
     <div className="space-y-6">
-      {/* Page Header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">My Orders</h1>
-          <p className="text-slate-600 mt-1">
-            Track and manage your customer orders
+          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
+            My orders
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Track customer orders, MTN verification status, and profit earned per order.
           </p>
         </div>
         <Button
@@ -93,55 +81,65 @@ export default function AgentOrdersPage() {
           disabled={isFetching}
         >
           <RefreshCw
-            className={`w-4 h-4 mr-2 ${isFetching ? "animate-spin" : ""}`}
+            className={`w-4 h-4 ${isFetching ? "animate-spin" : ""}`}
           />
           Refresh
         </Button>
       </div>
 
-      {/* Filters */}
+      {/* Filter Bar */}
       <Reveal as={Card} className="p-4">
-        <div className="flex flex-col lg:flex-row gap-4">
-          <div className="flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <Input
-                placeholder="Search by phone or order ID..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
-            </div>
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#686E7E]" />
+            <input
+              type="text"
+              placeholder="Search by order ID or phone number"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-11 pl-11 pr-4 rounded-[12px] bg-[#F0F1FA] text-sm text-black placeholder:text-[#9BA0AE] focus:outline-none focus:bg-white focus:ring-1 focus:ring-black"
+            />
           </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <Filter className="w-4 h-4 text-slate-400 shrink-0" />
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { label: "All networks", value: "" },
+                ...NETWORKS.map((n) => ({ label: n.label, value: n.value })),
+              ].map((net) => {
+                const active = networkFilter === net.value;
+                return (
+                  <button
+                    key={net.value || "all"}
+                    type="button"
+                    onClick={() => {
+                      setNetworkFilter(net.value);
+                      setPage(1);
+                    }}
+                    className={`px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? "bg-black text-white"
+                        : "bg-[#F0F1FA] text-[#181A20] hover:bg-[#E4E6EF]"
+                    }`}
+                  >
+                    {net.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <select
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="h-10 px-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
+              className="h-9 px-3.5 rounded-full bg-[#F0F1FA] text-xs font-medium text-black focus:outline-none"
             >
-              <option value="">All Status</option>
+              <option value="">All statuses</option>
               {Object.entries(ORDER_STATUSES).map(([key, value]) => (
                 <option key={key} value={key}>
                   {value.label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={networkFilter}
-              onChange={(e) => {
-                setNetworkFilter(e.target.value);
-                setPage(1);
-              }}
-              className="h-10 px-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-            >
-              <option value="">All Networks</option>
-              {NETWORKS.map((network) => (
-                <option key={network.value} value={network.value}>
-                  {network.label}
                 </option>
               ))}
             </select>
@@ -149,133 +147,96 @@ export default function AgentOrdersPage() {
         </div>
       </Reveal>
 
-      {/* Orders Table */}
-      <Reveal as={Card} delay={100} className="overflow-hidden">
+      {/* Aligned Orders Table */}
+      <Reveal as={Card} delay={80} className="p-6">
         {isLoading ? (
-          <SkeletonTable rows={5} columns={7} />
+          <SkeletonTable rows={6} columns={8} />
         ) : filteredOrders.length === 0 ? (
           <EmptyState
-            icon={ShoppingCart}
+            icon="empty"
             title="No orders found"
-            description="You haven't placed any orders matching your criteria."
-            action={{
-              label: "Go to Dashboard",
-              onClick: () => navigate("/dashboard"),
-            }}
+            description="No customer orders match your current filters."
+            action={() => navigate("/dashboard")}
+            actionLabel="Go to dashboard"
           />
         ) : (
           <>
-            {/* Desktop table */}
-            <div className="hidden lg:block overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="overflow-x-auto">
+              <table className="lusion-table">
                 <thead>
-                  <tr className="bg-brand-50/50 border-b border-slate-200">
-                    <th className="text-left px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Order</th>
-                    <th className="text-left px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Customer</th>
-                    <th className="text-left px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Bundle</th>
-                    <th className="text-right px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Amount</th>
-                    <th className="text-left px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                    <th className="text-left px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Date</th>
-                    <th className="text-right px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">View</th>
+                  <tr>
+                    <th className="text-left">Order ID</th>
+                    <th className="text-left">Network</th>
+                    <th className="text-left">Recipient</th>
+                    <th className="text-left">Bundle</th>
+                    <th className="text-center">MTN Check</th>
+                    <th className="text-center">Status</th>
+                    <th className="text-right">Sold For</th>
+                    <th className="text-right">Profit</th>
+                    <th className="text-right">Date</th>
+                    <th className="text-right">View</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {filteredOrders.map((order) => (
-                    <tr
-                      key={order.id}
-                      className="hover:bg-brand-50/40 transition-colors"
-                    >
-                      <td className="px-5 py-4">
-                        <span className="inline-block font-mono text-xs px-2 py-1 rounded-lg bg-slate-100 text-slate-600">
-                          {order.id.slice(0, 8)}
-                        </span>
+                    <tr key={order.id}>
+                      <td className="font-mono text-xs font-medium text-black">
+                        {order.id.slice(0, 8)}
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-slate-900">
-                            {order.customerPhone}
-                          </p>
-                          {order.bundle?.network === "MTN" &&
-                            order.mtnVerificationStatus === "verified" && (
-                              <span
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200"
-                                title="Verified MTN eTopup number"
-                              >
-                                <ShieldCheck className="w-3 h-3" />
-                                Verified
-                              </span>
-                            )}
-                          {order.bundle?.network === "MTN" &&
-                            order.mtnVerificationStatus === "unverified" && (
-                              <span
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded-md bg-amber-50 text-amber-700 border border-amber-200"
-                                title="Unverified MTN number"
-                              >
-                                <ShieldAlert className="w-3 h-3" />
-                                Unverified
-                              </span>
-                            )}
-                        </div>
-                        {order.customerEmail && (
-                          <p className="text-xs text-slate-500">
-                            {order.customerEmail}
-                          </p>
-                        )}
+                      <td>
+                        <CarrierLogo
+                          network={order.bundle?.network}
+                          size="sm"
+                        />
                       </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`w-2.5 h-2.5 rounded-full shrink-0 ${getNetworkStyle(
-                              order.bundle?.network,
-                            )}`}
-                          />
-                          <span className="text-sm text-slate-800">
-                            {order.bundle?.network === "AIRTELTIGO"
-                              ? "AT Big Time"
-                              : order.bundle?.network === "AT"
-                              ? "AT iSHARE"
-                              : order.bundle?.network === "TELECEL"
-                              ? "Telecel"
-                              : "MTN"} <span className="text-slate-500">{order.bundle?.volume}</span>
+                      <td className="font-mono text-xs text-black whitespace-nowrap">
+                        {order.customerPhone}
+                      </td>
+                      <td className="text-[#181A20] whitespace-nowrap">
+                        {order.bundle?.volume}
+                      </td>
+                      <td className="text-center">
+                        {order.bundle?.network === "MTN" &&
+                        order.mtnVerificationStatus === "verified" ? (
+                          <Badge variant="success" size="sm">
+                            Verified
+                          </Badge>
+                        ) : order.bundle?.network === "MTN" &&
+                          order.mtnVerificationStatus === "unverified" ? (
+                          <Badge variant="warning" size="sm">
+                            Unverified
+                          </Badge>
+                        ) : (
+                          <span className="font-mono text-[11px] text-[#9BA0AE]">
+                            {order.bundle?.network === "MTN"
+                              ? "Unknown"
+                              : "Not MTN"}
                           </span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <p className="text-sm font-bold text-slate-900">
-                          {formatCurrency(order.pricePaid)}
-                        </p>
-                        {order.commissionAmount > 0 && (
-                          <p className="text-xs font-medium text-action-600">
-                            +{formatCurrency(order.commissionAmount)}
-                          </p>
                         )}
                       </td>
-                      <td className="px-5 py-4">
+                      <td className="text-center">
                         <Badge
-                          variant={
-                            order.status === "completed"
-                              ? "success"
-                              : order.status === "failed" ||
-                                  order.status === "cancelled"
-                                ? "danger"
-                                : "warning"
-                          }
-                          className="inline-flex items-center gap-1"
+                          variant={getStatusVariant(order.status)}
+                          size="sm"
                         >
-                          {getStatusIcon(order.status)}
                           {ORDER_STATUSES[order.status]?.label || order.status}
                         </Badge>
                       </td>
-                      <td className="px-5 py-4">
-                        <p className="text-sm text-slate-500 whitespace-nowrap">
-                          {formatDateTime(order.createdAt)}
-                        </p>
+                      <td className="text-right font-mono text-xs text-[#181A20] tabular-nums whitespace-nowrap">
+                        {formatCurrency(order.pricePaid)}
                       </td>
-                      <td className="px-5 py-4 text-right">
+                      <td className="text-right font-mono text-xs font-medium text-[#15803D] tabular-nums whitespace-nowrap">
+                        {formatCurrency(order.commissionAmount || 0)}
+                      </td>
+                      <td className="text-right font-mono text-xs text-[#686E7E] whitespace-nowrap">
+                        {formatDateTime(order.createdAt)}
+                      </td>
+                      <td className="text-right">
                         <button
+                          type="button"
                           onClick={() => setSelectedOrder(order)}
-                          className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:bg-brand-100 hover:text-brand-700 transition-colors"
-                          title="View details"
+                          className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[#686E7E] hover:bg-[#F0F1FA] hover:text-black transition-colors cursor-pointer"
+                          title="View order details"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
@@ -286,105 +247,34 @@ export default function AgentOrdersPage() {
               </table>
             </div>
 
-            {/* Mobile card list */}
-            <div className="lg:hidden divide-y divide-slate-100">
-              {filteredOrders.map((order) => (
-                <button
-                  key={order.id}
-                  onClick={() => setSelectedOrder(order)}
-                  className="w-full text-left p-4 hover:bg-brand-50/40 transition-colors"
-                >
-                  <div className="flex items-start justify-between gap-3 mb-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className="text-sm font-semibold text-slate-900 truncate">{order.customerPhone}</p>
-                        {order.bundle?.network === "MTN" &&
-                          order.mtnVerificationStatus === "verified" && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <ShieldCheck className="w-2.5 h-2.5" />
-                              Verified
-                            </span>
-                          )}
-                        {order.bundle?.network === "MTN" &&
-                          order.mtnVerificationStatus === "unverified" && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-50 text-amber-700 border border-amber-200">
-                              <ShieldAlert className="w-2.5 h-2.5" />
-                              Unverified
-                            </span>
-                          )}
-                      </div>
-                      <span className="inline-block font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 mt-0.5">
-                        {order.id.slice(0, 8)}
-                      </span>
-                    </div>
-                    <Badge
-                      variant={
-                        order.status === "completed"
-                          ? "success"
-                          : order.status === "failed" || order.status === "cancelled"
-                            ? "danger"
-                            : "warning"
-                      }
-                      className="inline-flex items-center gap-1 shrink-0"
-                    >
-                      {getStatusIcon(order.status)}
-                      {ORDER_STATUSES[order.status]?.label || order.status}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${getNetworkStyle(order.bundle?.network)}`} />
-                      <span className="text-sm text-slate-600">
-                        {order.bundle?.network === "AIRTELTIGO"
-                          ? "AT Big Time"
-                          : order.bundle?.network === "AT"
-                          ? "AT iSHARE"
-                          : order.bundle?.network === "TELECEL"
-                          ? "Telecel"
-                          : "MTN"} {order.bundle?.volume}
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-slate-900">{formatCurrency(order.pricePaid)}</p>
-                      {order.commissionAmount > 0 && (
-                        <p className="text-xs font-medium text-action-600">+{formatCurrency(order.commissionAmount)}</p>
-                      )}
-                    </div>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-2">{formatDateTime(order.createdAt)}</p>
-                </button>
-              ))}
-            </div>
+            {pagination.pages > 1 && (
+              <div className="flex items-center justify-between pt-5 mt-2">
+                <p className="font-mono text-xs text-[#686E7E]">
+                  Page {page} of {pagination.pages} ({pagination.total} orders)
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      setPage((p) => Math.min(pagination.pages, p + 1))
+                    }
+                    disabled={page === pagination.pages}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </>
-        )}
-
-        {/* Pagination */}
-        {pagination.pages > 1 && (
-          <div className="flex items-center justify-between p-4 border-t border-slate-100">
-            <p className="text-sm text-slate-600">
-              Page {page} of {pagination.pages} ({pagination.total} orders)
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setPage((p) => Math.min(pagination.pages, p + 1))
-                }
-                disabled={page === pagination.pages}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-            </div>
-          </div>
         )}
       </Reveal>
 
@@ -392,111 +282,64 @@ export default function AgentOrdersPage() {
       <Modal
         isOpen={!!selectedOrder}
         onClose={() => setSelectedOrder(null)}
-        title="Order Details"
+        title="Order details"
       >
         {selectedOrder && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Order ID
-                </p>
-                <p className="font-mono text-sm mt-1">{selectedOrder.id}</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Status
-                </p>
-                <Badge
-                  variant={
-                    selectedOrder.status === "completed"
-                      ? "success"
-                      : selectedOrder.status === "failed"
-                        ? "danger"
-                        : "warning"
-                  }
-                  className="mt-1"
+            <div className="border-t border-[#E4E6EF]">
+              {[
+                ["Order ID", selectedOrder.id, true],
+                ["Recipient", selectedOrder.customerPhone, true],
+                [
+                  "Bundle",
+                  `${selectedOrder.bundle?.network || ""} ${
+                    selectedOrder.bundle?.volume || ""
+                  }`,
+                  false,
+                ],
+                ["Amount paid", formatCurrency(selectedOrder.pricePaid), true],
+                [
+                  "Your profit",
+                  formatCurrency(selectedOrder.commissionAmount || 0),
+                  true,
+                ],
+                ["Date", formatDateTime(selectedOrder.createdAt), true],
+                ...(selectedOrder.hubnetOrderId
+                  ? [["Hubnet ref", selectedOrder.hubnetOrderId, true]]
+                  : []),
+              ].map(([label, val, mono]) => (
+                <div
+                  key={label}
+                  className="flex items-center justify-between py-2.5 border-b border-[#E4E6EF] gap-4 text-sm"
                 >
-                  {ORDER_STATUSES[selectedOrder.status]?.label ||
-                    selectedOrder.status}
-                </Badge>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Customer Phone
-                </p>
-                <p className="text-sm mt-1">{selectedOrder.customerPhone}</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Date
-                </p>
-                <p className="text-sm mt-1">
-                  {formatDateTime(selectedOrder.createdAt)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Bundle
-                </p>
-                <p className="text-sm mt-1">
-                  {selectedOrder.bundle?.network === "AIRTELTIGO"
-                    ? "AT Big Time"
-                    : selectedOrder.bundle?.network === "AT"
-                    ? "AT iSHARE"
-                    : selectedOrder.bundle?.network === "TELECEL"
-                    ? "Telecel"
-                    : "MTN"} {selectedOrder.bundle?.volume}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Amount Paid
-                </p>
-                <p className="text-sm font-medium mt-1">
-                  {formatCurrency(selectedOrder.pricePaid)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500 uppercase tracking-wide">
-                  Your Commission
-                </p>
-                <p className="text-sm font-medium text-action-600 mt-1">
-                  {formatCurrency(selectedOrder.commissionAmount || 0)}
-                </p>
-              </div>
-              {selectedOrder.hubnetOrderId && (
-                <div>
-                  <p className="text-xs text-slate-500 uppercase tracking-wide">
-                    Hubnet Reference
-                  </p>
-                  <p className="font-mono text-sm mt-1">
-                    {selectedOrder.hubnetOrderId}
-                  </p>
+                  <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                    {label}
+                  </span>
+                  <span
+                    className={`text-black text-right break-all ${
+                      mono ? "font-mono text-xs" : ""
+                    }`}
+                  >
+                    {val}
+                  </span>
                 </div>
-              )}
+              ))}
             </div>
 
             {selectedOrder.failureReason && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
-                <p className="text-xs text-red-600 uppercase tracking-wide">
-                  Failure Reason
-                </p>
-                <p className="text-sm text-red-800 mt-1">
-                  {selectedOrder.failureReason}
-                </p>
+              <div className="p-3.5 rounded-[12px] bg-[#FEF2F2] text-xs text-[#DC2626]">
+                <span className="font-medium block mb-0.5">Failure reason</span>
+                {selectedOrder.failureReason}
               </div>
             )}
 
-            <div className="pt-4">
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => setSelectedOrder(null)}
-              >
-                Close
-              </Button>
-            </div>
+            <Button
+              variant="secondary"
+              className="w-full"
+              onClick={() => setSelectedOrder(null)}
+            >
+              Close
+            </Button>
           </div>
         )}
       </Modal>
