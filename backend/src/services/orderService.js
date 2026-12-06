@@ -5,10 +5,18 @@ import {
   processPaymentConfirmation,
   markOrderAsProcessing,
 } from "./commissionService.js";
-import { checkBalance as hubnetCheckBalance, initiateDataTransaction as hubnetInitiateTransaction } from "./hubnetService.js";
+import {
+  initiateDataTransaction as hubnetInitiateTransaction,
+  getTransactionStatus as hubnetGetTransactionStatus,
+  formatHubnetReference,
+} from "./hubnetService.js";
 import { checkBalance as bossuCheckBalance, initiateDataTransaction as bossuInitiateTransaction } from "./bossuService.js";
 import { getActiveDeliveryProvider } from "./settingsService.js";
-import { upsertCustomerOnOrderPlacement } from "./customerService.js";
+import {
+  upsertCustomerOnOrderPlacement,
+  incrementCustomerSuccessfulOrders,
+} from "./customerService.js";
+import { attachMtnVerificationToOrders } from "./mtnVerificationService.js";
 import { logger } from "../utils/logger.js";
 
 /**
@@ -175,8 +183,10 @@ export const getOrdersBySeller = async (sellerId, filters = {}) => {
     prisma.order.count({ where }),
   ]);
 
+  const enrichedOrders = await attachMtnVerificationToOrders(orders);
+
   return {
-    orders,
+    orders: enrichedOrders,
     pagination: {
       total,
       page,
@@ -393,19 +403,22 @@ export const initiateDeliveryOrder = async (orderId) => {
     });
 
     try {
-      // Step 2: Check provider balance
-      const checkBalance = activeProvider === "bossu" ? bossuCheckBalance : hubnetCheckBalance;
-      logger.info(`Checking ${activeProvider} balance before initiating order`, { orderId });
-      const balanceCheck = await checkBalance();
+      // Step 2: Check provider balance where required (Hubnet validates wallet
+      // balance atomically on purchase; skipping pre-flight check_balance cuts
+      // Hubnet API usage in half and prevents unnecessary 429 rate limits).
+      if (activeProvider === "bossu") {
+        logger.info("Checking bossu balance before initiating order", { orderId });
+        const balanceCheck = await bossuCheckBalance();
 
-      if (!balanceCheck.success) {
-        throw new AppError(`Failed to check ${activeProvider} balance`, 500);
+        if (!balanceCheck.success) {
+          throw new AppError("Failed to check bossu balance", 500);
+        }
+
+        logger.info("bossu balance check successful", {
+          balance: balanceCheck.balance,
+          currency: balanceCheck.currency,
+        });
       }
-
-      logger.info(`${activeProvider} balance check successful`, {
-        balance: balanceCheck.balance,
-        currency: balanceCheck.currency,
-      });
 
       // Step 3: Initiate data transaction via the active provider
       const initiateTransaction = activeProvider === "bossu" ? bossuInitiateTransaction : hubnetInitiateTransaction;
@@ -446,14 +459,24 @@ export const initiateDeliveryOrder = async (orderId) => {
       const updatedOrder = await prisma.order.update({
         where: { id: orderId },
         data: {
-          providerOrderId: providerTransaction.transactionId || lockId,
+          providerOrderId:
+            providerTransaction.transactionId ||
+            providerTransaction.batchId ||
+            lockId,
           providerResponse: JSON.stringify({
             provider: activeProvider,
             transactionId: providerTransaction.transactionId,
+            batchId: providerTransaction.batchId || null,
             paymentId: providerTransaction.paymentId,
             reference: providerTransaction.reference,
+            hubnetReference:
+              activeProvider === "hubnet"
+                ? providerTransaction.sentReference ||
+                  formatHubnetReference(order.id)
+                : null,
             message: providerTransaction.message,
             code: providerTransaction.code,
+            balance: providerTransaction.balance ?? null,
             ipAddress: providerTransaction.ipAddress,
             initiatedAt: new Date().toISOString(),
           }),
@@ -474,6 +497,103 @@ export const initiateDeliveryOrder = async (orderId) => {
 
       return updatedOrder;
     } catch (providerError) {
+      // Hubnet API Rule (PDF p. 7): On 409 (duplicate reference) or 500/503/timeout,
+      // ALWAYS re-check transaction status by reference before marking failed / retrying.
+      if (
+        activeProvider === "hubnet" &&
+        (providerError.isDuplicate || providerError.isAmbiguous)
+      ) {
+        const hubnetRef = formatHubnetReference(order.id);
+        logger.warn(
+          "Hubnet purchase returned ambiguous/duplicate response — reconciling via check-transaction-status",
+          {
+            orderId,
+            hubnetRef,
+            httpStatus: providerError.httpStatus,
+            error: providerError.message,
+          },
+        );
+
+        try {
+          const liveCheck = await hubnetGetTransactionStatus(hubnetRef);
+
+          if (liveCheck.success && liveCheck.normalizedStatus === "completed") {
+            const completedOrder = await prisma.order.update({
+              where: { id: orderId },
+              data: {
+                status: "completed",
+                completedAt: new Date(),
+                providerOrderId: liveCheck.trackingId || lockId,
+                providerResponse: JSON.stringify({
+                  provider: "hubnet",
+                  resolvedBy: "post_error_status_reconciliation",
+                  hubnetReference: hubnetRef,
+                  trackingId: liveCheck.trackingId,
+                  liveStatus: liveCheck.rawStatus,
+                  reconciledAt: new Date().toISOString(),
+                }),
+              },
+              include: {
+                bundle: true,
+                seller: {
+                  select: { id: true, name: true, phone: true },
+                },
+              },
+            });
+
+            await incrementCustomerSuccessfulOrders({
+              customerPhone: completedOrder.customerPhone,
+              customerName: completedOrder.customerName,
+            });
+
+            logger.success(
+              "Reconciled Hubnet order as completed after ambiguous/duplicate response",
+              { orderId, hubnetRef, trackingId: liveCheck.trackingId },
+            );
+            return completedOrder;
+          }
+
+          if (liveCheck.success && liveCheck.normalizedStatus === "processing") {
+            const processingOrder = await prisma.order.update({
+              where: { id: orderId },
+              data: {
+                status: "processing",
+                providerOrderId: liveCheck.trackingId || lockId,
+                providerResponse: JSON.stringify({
+                  provider: "hubnet",
+                  resolvedBy: "post_error_status_reconciliation",
+                  hubnetReference: hubnetRef,
+                  trackingId: liveCheck.trackingId,
+                  liveStatus: liveCheck.rawStatus,
+                  reconciledAt: new Date().toISOString(),
+                }),
+              },
+              include: {
+                bundle: true,
+                seller: {
+                  select: { id: true, name: true, phone: true },
+                },
+              },
+            });
+
+            logger.info(
+              "Reconciled Hubnet order as still processing after ambiguous/duplicate response",
+              { orderId, hubnetRef, trackingId: liveCheck.trackingId },
+            );
+            return processingOrder;
+          }
+        } catch (reconcileError) {
+          logger.error(
+            "Failed to reconcile Hubnet transaction status after ambiguous error",
+            {
+              orderId,
+              hubnetRef,
+              error: reconcileError.message,
+            },
+          );
+        }
+      }
+
       // Provider call failed - mark as failed and clear lock to allow retry
       logger.error(`${activeProvider} API call failed`, {
         orderId,
@@ -489,6 +609,11 @@ export const initiateDeliveryOrder = async (orderId) => {
           providerResponse: JSON.stringify({
             provider: activeProvider,
             error: providerError.message,
+            httpStatus: providerError.httpStatus || null,
+            hubnetReference:
+              activeProvider === "hubnet"
+                ? formatHubnetReference(order.id)
+                : null,
             failedAt: new Date().toISOString(),
             lockId: lockId,
           }),
