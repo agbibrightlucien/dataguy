@@ -1,7 +1,12 @@
 import { useState, useEffect } from "react";
 import { Outlet, NavLink, Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Modal, Button, PushNotificationPrompt } from "../ui";
+import {
+  Modal,
+  Button,
+  PushNotificationPrompt,
+  AddToHomeScreenPrompt,
+} from "../ui";
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -485,6 +490,31 @@ export default function DashboardLayout() {
         </header>
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 pb-10 pt-2 max-w-[1320px] w-full">
+          {location.pathname !== "/settings" && (
+            <AddToHomeScreenPrompt
+              storageKey={adminMode ? "admin_portal" : "agent_portal"}
+              startPath={adminMode ? "/admin" : "/dashboard"}
+              appName={
+                adminMode
+                  ? "DataGuy Admin"
+                  : user?.shopName
+                  ? `${user.shopName} Portal`
+                  : "DataGuy Portal"
+              }
+              shortName={adminMode ? "DG Admin" : "DataGuy"}
+              title={
+                adminMode
+                  ? "Add Admin Portal to your Home Screen"
+                  : "Add your Agent Dashboard to Home Screen"
+              }
+              description={
+                adminMode
+                  ? "Open the admin portal directly in one tap and receive live notifications."
+                  : "Open your dashboard directly in one tap and get order and payout alerts."
+              }
+              className="mb-5"
+            />
+          )}
           <Outlet />
         </main>
       </div>
