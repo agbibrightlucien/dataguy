@@ -29,6 +29,7 @@ export default function RegisterPage() {
     register,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(registerSchema),
@@ -41,6 +42,15 @@ export default function RegisterPage() {
       referralCode: code || "",
     },
   });
+
+  const watchedName = watch("name");
+  const watchedPhone = watch("phone");
+  const watchedEmail = watch("email");
+  const watchedPassword = watch("password");
+
+  const step1Done = Boolean(watchedName?.trim() && watchedPhone?.trim());
+  const step2Done = Boolean(watchedEmail?.trim());
+  const step3Done = Boolean(watchedPassword && watchedPassword.length >= 12);
 
   useEffect(() => {
     if (code) setValue("referralCode", code);
@@ -67,12 +77,12 @@ export default function RegisterPage() {
     }`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="animate-fade-in-up">
         <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[#686E7E] mb-1.5">
-          {isSubAgentRegistration ? "Sub-agent signup" : "Agent registration"}
+          ({isSubAgentRegistration ? "SUB-AGENT SIGNUP" : "AGENT REGISTRATION"})
         </p>
-        <h1 className="font-display text-3xl font-normal text-black leading-tight">
+        <h1 className="font-display text-3xl sm:text-[34px] font-normal text-black leading-tight">
           Create your account.
         </h1>
         {isSubAgentRegistration && agentName && (
@@ -84,6 +94,48 @@ export default function RegisterPage() {
           </div>
         )}
       </div>
+
+      {/* Live 3-Segment Editorial Progress Rail */}
+      <div className="grid grid-cols-3 gap-2.5">
+        {[
+          { label: "01 PROFILE", active: true, done: step1Done },
+          { label: "02 CONTACT", active: step1Done, done: step2Done },
+          { label: "03 SECURITY", active: step2Done, done: step3Done },
+        ].map((st) => (
+          <div key={st.label} className="space-y-1.5">
+            <div
+              className={`h-[2.5px] rounded-full transition-colors duration-300 ${
+                st.done
+                  ? "bg-[#1A2FFB]"
+                  : st.active
+                    ? "bg-black"
+                    : "bg-[#E4E6EF]"
+              }`}
+            />
+            <span className="block font-mono text-[9px] uppercase tracking-[0.08em] text-[#686E7E]">
+              {st.label}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* Live Dynamic Storefront Pass Preview */}
+      {(watchedName?.trim() || watchedPhone?.trim()) && (
+        <div className="rounded-[14px] border border-black/15 bg-[#F8F9FD] px-4 py-3 flex items-center justify-between gap-3 animate-card-pop">
+          <div className="min-w-0">
+            <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#686E7E]">
+              (YOUR STOREFRONT PASS)
+            </p>
+            <p className="text-sm font-medium text-black truncate mt-0.5">
+              {watchedName?.trim() || "Your Data Shop"}
+              {watchedPhone?.trim() ? ` · ${watchedPhone.trim()}` : ""}
+            </p>
+          </div>
+          <span className="font-mono text-[10px] px-2.5 py-1 rounded-full bg-black text-white shrink-0">
+            {isSubAgentRegistration ? "SUB-AGENT" : "AGENT"}
+          </span>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
