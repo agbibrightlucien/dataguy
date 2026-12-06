@@ -488,6 +488,7 @@ export const initiateDataTransaction = async (transactionData) => {
       volume: `${volumeInMB}MB`,
       reference: formattedReference,
       mode: getHubnetMode(),
+      webhookUrl: payload.webhook || null,
     });
 
     const { response, data, url } = await hubnetRequest(
