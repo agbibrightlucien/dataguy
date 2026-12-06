@@ -590,9 +590,11 @@ export const verifyProcessingBossuOrders = async () => {
 };
 
 /**
- * Poll Hubnet check-transaction-status API for orders stuck in "processing"
- * for over 30 minutes. Acts as a fallback for missed/delayed Hubnet webhooks.
- * Strictly capped to 4 orders per cycle with spacing to respect Hubnet's rate limits.
+ * Poll Hubnet check-transaction-status API for orders in "processing"
+ * between 2 minutes and 24 hours old. Resolves deliveries automatically
+ * when Hubnet webhooks are delayed or not sent.
+ * Orders newest-first so older unresolved records never starve fresh orders,
+ * with call spacing and immediate stop on HTTP 429.
  */
 export const verifyProcessingHubnetOrders = async () => {
   const prisma = getPrisma();
@@ -603,13 +605,28 @@ export const verifyProcessingHubnetOrders = async () => {
   }
 
   try {
-    const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
+    const minAgeMinutes = Math.max(
+      1,
+      parseInt(process.env.HUBNET_POLL_MIN_AGE_MINUTES || "2", 10) || 2,
+    );
+    const maxAgeHours = Math.max(
+      1,
+      parseInt(process.env.HUBNET_POLL_MAX_AGE_HOURS || "24", 10) || 24,
+    );
+    const batchLimit = Math.min(
+      20,
+      Math.max(1, parseInt(process.env.HUBNET_POLL_BATCH_LIMIT || "10", 10) || 10),
+    );
+
+    const minAgeCutoff = new Date(Date.now() - minAgeMinutes * 60 * 1000);
+    const maxAgeCutoff = new Date(Date.now() - maxAgeHours * 60 * 60 * 1000);
 
     const stuckOrders = await prisma.order.findMany({
       where: {
         status: "processing",
         deliveryProvider: "hubnet",
-        updatedAt: { lte: thirtyMinutesAgo },
+        createdAt: { gte: maxAgeCutoff },
+        updatedAt: { lte: minAgeCutoff },
       },
       select: {
         id: true,
@@ -618,8 +635,8 @@ export const verifyProcessingHubnetOrders = async () => {
         customerName: true,
         bundle: { select: { network: true, volume: true } },
       },
-      orderBy: { updatedAt: "asc" },
-      take: 4,
+      orderBy: { createdAt: "desc" },
+      take: batchLimit,
     });
 
     results.checked = stuckOrders.length;
