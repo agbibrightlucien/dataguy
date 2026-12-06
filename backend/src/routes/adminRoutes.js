@@ -12,6 +12,8 @@ import {
   markOrderCompleted,
   updateOrderStatusAdmin,
   getHubnetBalance,
+  getHubnetRefunds,
+  verifyMtnNumberAdmin,
   getBossuBalance,
   getTotalWalletBalance,
   getDatabaseStats,
@@ -82,9 +84,11 @@ router.delete("/expenses/:id", deleteExpense);
 router.get("/wallets", getWallets); // View all wallet balances
 
 /**
- * Provider Balances
+ * Provider Balances & Hubnet Tools
  */
 router.get("/hubnet-balance", getHubnetBalance);
+router.get("/hubnet-refunds", getHubnetRefunds); // Admin-only Hubnet refunds list with order matching
+router.get("/mtn-verification", verifyMtnNumberAdmin); // Admin-only MTN eTopup verification lookup
 router.get("/bossu-balance", getBossuBalance);
 router.get("/total-wallet-balance", getTotalWalletBalance);
 
