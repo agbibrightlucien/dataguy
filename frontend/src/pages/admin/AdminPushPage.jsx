@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Send,
   Users,
@@ -8,7 +8,7 @@ import {
   ListFilter,
   Globe,
 } from "lucide-react";
-import { Card, Button, Input, Reveal } from "../../components/ui";
+import { Card, Button, Input, Badge, Reveal } from "../../components/ui";
 import { adminApi } from "../../api";
 import toast from "react-hot-toast";
 
@@ -21,13 +21,35 @@ export default function AdminPushPage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
 
+  const { data: pushStatsRes, refetch: refetchStats } = useQuery({
+    queryKey: ["admin", "push-stats"],
+    queryFn: () => adminApi.getPushStats(),
+  });
+  const pushStats = pushStatsRes?.data;
+
   const sendPushMutation = useMutation({
     mutationFn: (data) => adminApi.sendPushNotification(data),
     onSuccess: (res) => {
       const stats = res?.data || {};
-      toast.success(
-        `Push notification sent to ${stats.successCount || 0} browser(s).`
-      );
+      const total = stats.total ?? 0;
+      const sent = stats.successCount ?? 0;
+      const failed = stats.failedCount ?? 0;
+
+      if (total === 0) {
+        toast("No subscribed devices matched this target.");
+      } else if (sent === 0) {
+        toast.error(
+          `Delivery failed for all ${total} device(s). Check server VAPID keys.`,
+        );
+      } else if (failed > 0) {
+        toast.success(
+          `Sent to ${sent} of ${total} browser(s) (${failed} expired or failed).`,
+        );
+      } else {
+        toast.success(`Push notification sent to ${sent} browser(s).`);
+      }
+
+      refetchStats();
       setTitle("");
       setBody("");
       setUrl("");
@@ -66,16 +88,30 @@ export default function AdminPushPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#686E7E]">
-          Communications
-        </p>
-        <h1 className="text-3xl font-normal tracking-[-0.03em] text-black mt-1">
-          Push Notifications
-        </h1>
-        <p className="text-sm text-[#686E7E] mt-1">
-          Send web push alerts to subscribed customer and agent devices.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#686E7E]">
+            Communications
+          </p>
+          <h1 className="text-3xl font-normal tracking-[-0.03em] text-black mt-1">
+            Push Notifications
+          </h1>
+          <p className="text-sm text-[#686E7E] mt-1">
+            Send web push alerts to subscribed customer and agent devices.
+          </p>
+        </div>
+
+        {pushStats && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={pushStats.vapidConfigured ? "success" : "danger"}>
+              {pushStats.vapidConfigured ? "VAPID Ready" : "VAPID Missing"}
+            </Badge>
+            <span className="px-3 py-1 rounded-full bg-white lusion-shadow text-xs font-mono text-black">
+              {pushStats.total} devices ({pushStats.agents} agents,{" "}
+              {pushStats.customers} customers)
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -89,10 +125,18 @@ export default function AdminPushPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
                   {[
                     { id: "all_agents", label: "All Agents", icon: Users },
-                    { id: "active_agents", label: "Active Agents", icon: UserCheck },
+                    {
+                      id: "active_agents",
+                      label: "Active Agents",
+                      icon: UserCheck,
+                    },
                     { id: "all_customers", label: "All Customers", icon: Users },
                     { id: "both", label: "Everyone", icon: Globe },
-                    { id: "order_status", label: "By Status", icon: ListFilter },
+                    {
+                      id: "order_status",
+                      label: "By Status",
+                      icon: ListFilter,
+                    },
                   ].map((option) => {
                     const Icon = option.icon;
                     const isActive = target === option.id;
@@ -101,7 +145,7 @@ export default function AdminPushPage() {
                         key={option.id}
                         type="button"
                         onClick={() => setTarget(option.id)}
-                        className={`flex flex-col items-center justify-center p-3.5 rounded-[14px] transition-all ${
+                        className={`flex flex-col items-center justify-center p-3.5 rounded-[14px] transition-all cursor-pointer ${
                           isActive
                             ? "bg-black text-white"
                             : "bg-[#F0F1FA] text-[#2B2E3A] hover:bg-[#E4E6EF]"
@@ -231,9 +275,9 @@ export default function AdminPushPage() {
               </li>
               <li>
                 <span className="text-xs font-mono uppercase text-white block mb-0.5">
-                  Permissions
+                  iPhone Support
                 </span>
-                Only browsers that accepted notification permission receive alerts.
+                iOS Safari users must tap Share then Add to Home Screen, then enable alerts inside the installed app.
               </li>
               <li>
                 <span className="text-xs font-mono uppercase text-white block mb-0.5">
