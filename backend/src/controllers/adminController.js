@@ -10,11 +10,13 @@ import {
   getProfitAnalysisData,
   createPlatformExpense,
   deletePlatformExpense,
+  getHubnetRefundsWithMatches,
 } from "../services/adminService.js";
 import { initiateHubnetOrder } from "../services/orderService.js";
 import { addCustomersManually } from "../services/customerService.js";
 import { getAnalyticsStats, getAnalyticsChartData } from "../services/analyticsService.js";
 import { checkBalance } from "../services/hubnetService.js";
+import { checkAndPersistMtnVerification } from "../services/mtnVerificationService.js";
 import {
   getDatabaseSize,
   runFullCleanup,
@@ -268,18 +270,38 @@ export const fulfillOrder = asyncHandler(async (req, res) => {
 });
 
 /**
- * Get Hubnet wallet balance
+ * Get Hubnet wallet balance (and sales counters)
  * GET /api/admin/hubnet-balance
+ * Cached for 45 seconds to protect Hubnet's rate limit during admin polling
  */
 export const getHubnetBalance = asyncHandler(async (req, res) => {
   try {
+    const cache = (await import("../utils/cache.js")).default;
+    const cacheKey = "hubnet:balance";
+    const skipCache = req.query.refresh === "true";
+
+    if (!skipCache) {
+      const cached = cache.get(cacheKey);
+      if (cached) {
+        res.setHeader("X-Cache", "HIT");
+        return res.status(200).json(cached);
+      }
+    }
+
     const balanceData = await checkBalance();
 
-    res.status(200).json({
+    const payload = {
       success: true,
       balance: balanceData.balance,
       currency: balanceData.currency || "GHS",
-    });
+      lastTopUpDate: balanceData.lastTopUpDate ?? null,
+      todaysSales: balanceData.todaysSales ?? null,
+      totalSales: balanceData.totalSales ?? null,
+    };
+
+    cache.set(cacheKey, payload, 45 * 1000);
+    res.setHeader("X-Cache", "MISS");
+    res.status(200).json(payload);
   } catch (error) {
     logger.error("Error fetching Hubnet balance", error);
     throw error;
@@ -930,5 +952,35 @@ export const deleteExpense = asyncHandler(async (req, res) => {
     success: true,
     message: "Expense deleted successfully"
   });
+});
+
+/**
+ * Get recent Hubnet refunds (admin only) with local order matching
+ * GET /api/admin/hubnet-refunds?refresh=false
+ */
+export const getHubnetRefunds = asyncHandler(async (req, res) => {
+  const forceRefresh = req.query.refresh === "true";
+  const result = await getHubnetRefundsWithMatches({ forceRefresh });
+
+  res.setHeader("X-Cache", result.cached ? "HIT" : "MISS");
+  res.status(200).json(result);
+});
+
+/**
+ * Admin tool: check whether any MTN number is a verified eTopup beneficiary
+ * GET /api/admin/mtn-verification?number=0241234567&refresh=false
+ */
+export const verifyMtnNumberAdmin = asyncHandler(async (req, res) => {
+  const number = req.query.number || req.query.phone;
+  if (!number) {
+    throw new AppError("Phone number query parameter is required", 400);
+  }
+
+  const forceRefresh = req.query.refresh === "true";
+  const result = await checkAndPersistMtnVerification(String(number), {
+    forceRefresh,
+  });
+
+  res.status(200).json(result);
 });
 // Trigger reload after Prisma generate
