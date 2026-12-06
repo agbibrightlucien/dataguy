@@ -87,6 +87,8 @@ model Customer {
   successfulOrdersCount Int       @default(0) @map("successful_orders_count")
   firstOrderAt          DateTime? @map("first_order_at")
   lastOrderAt           DateTime? @map("last_order_at")
+  mtnVerificationStatus String?   @map("mtn_verification_status")
+  mtnVerifiedAt         DateTime? @map("mtn_verified_at")
   createdAt             DateTime  @default(now()) @map("created_at")
   updatedAt             DateTime  @updatedAt @map("updated_at")
 
