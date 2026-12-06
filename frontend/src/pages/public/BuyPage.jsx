@@ -260,13 +260,6 @@ export default function BuyPage() {
     [bundles]
   );
 
-  // Default to first available network once bundles load so the user sees live bundles immediately
-  useEffect(() => {
-    if (!networkFilter && networks.length > 0) {
-      setNetworkFilter(networks[0]);
-    }
-  }, [networks, networkFilter]);
-
   useEffect(() => {
     if (selectedBundle && formRef.current && window.innerWidth < 1024) {
       setTimeout(() => {
@@ -309,9 +302,8 @@ export default function BuyPage() {
   };
 
   const activeBundles = useMemo(() => {
-    const list = networkFilter
-      ? bundles.filter((b) => b.network === networkFilter)
-      : bundles;
+    if (!networkFilter) return [];
+    const list = bundles.filter((b) => b.network === networkFilter);
     return [...list].sort(
       (a, b) => parseVolume(a.volume) - parseVolume(b.volume)
     );
@@ -634,8 +626,20 @@ export default function BuyPage() {
                 )}
               </div>
 
-              {activeBundles.length > 0 ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+              {!networkFilter ? (
+                <Card className="p-8 sm:p-10 text-center">
+                  <div className="w-11 h-11 bg-[#F0F1FA] rounded-full flex items-center justify-center mx-auto mb-3">
+                    <Package className="w-5 h-5 text-[#686E7E]" />
+                  </div>
+                  <h3 className="font-display text-base font-medium text-black mb-1">
+                    Select a network first
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#686E7E]">
+                    Choose a network above to view available data packages.
+                  </p>
+                </Card>
+              ) : activeBundles.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 animate-fade-in-up">
                   {activeBundles.map((bundle) => {
                     const isSelected = selectedBundle?.id === bundle.id;
                     return (
