@@ -15,7 +15,6 @@ export default function Modal({
 }) {
   const modalRef = useRef(null);
 
-  // Close on Escape key
   useEffect(() => {
     const handleEscape = (e) => {
       if (e.key === "Escape") onClose();
@@ -43,47 +42,46 @@ export default function Modal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      {/* Backdrop */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
       />
 
-      {/* Modal */}
       <div
         ref={modalRef}
         className={cn(
-          "relative z-10 w-[calc(100%-2rem)] mx-4 sm:mx-auto rounded-2xl bg-white shadow-xl shadow-brand-950/10",
+          "relative z-10 w-full rounded-[22px] bg-white lusion-shadow animate-fade-in-up",
           "max-h-[90vh] overflow-hidden",
-          sizes[size],
-          className,
+          sizes[size] || sizes.md,
+          className
         )}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E4E6EF] px-7 py-5">
           <div>
-            <h2 className="font-display text-lg font-semibold text-slate-900">{title}</h2>
+            <h2 className="font-display text-2xl font-normal tracking-tight text-black">
+              {title}
+            </h2>
             {description && (
-              <p className="mt-1 text-sm text-slate-500">{description}</p>
+              <p className="mt-1 text-sm text-[#686E7E]">{description}</p>
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-full p-2 text-[#686E7E] hover:bg-[#F0F1FA] hover:text-black transition-colors cursor-pointer"
+            aria-label="Close dialog"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="max-h-[calc(90vh-140px)] overflow-y-auto p-6">
+        <div className="max-h-[calc(90vh-148px)] overflow-y-auto px-7 py-6">
           {children}
         </div>
 
-        {/* Footer */}
         {footer && (
-          <div className="flex items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
+          <div className="flex items-center justify-end gap-3 border-t border-[#E4E6EF] px-7 py-4">
             {footer}
           </div>
         )}
@@ -92,13 +90,12 @@ export default function Modal({
   );
 }
 
-// Convenience components for common modal patterns
 export function ConfirmModal({
   isOpen,
   onClose,
   onConfirm,
-  title = "Confirm Action",
-  message = "Are you sure you want to proceed?",
+  title = "Confirm action",
+  message = "Are you sure you want to continue?",
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   variant = "danger",
@@ -112,7 +109,7 @@ export function ConfirmModal({
       size="sm"
       footer={
         <>
-          <Button variant="outline" onClick={onClose} disabled={isLoading}>
+          <Button variant="secondary" onClick={onClose} disabled={isLoading}>
             {cancelLabel}
           </Button>
           <Button variant={variant} onClick={onConfirm} isLoading={isLoading}>
@@ -121,7 +118,7 @@ export function ConfirmModal({
         </>
       }
     >
-      <p className="text-slate-600">{message}</p>
+      <p className="text-sm text-[#686E7E] leading-relaxed">{message}</p>
     </Modal>
   );
 }
