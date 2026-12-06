@@ -3,6 +3,10 @@ import { verifyTransaction } from "./paystackService.js";
 import { verifyMoolreTransaction } from "./moolreService.js";
 import { confirmPayment, initiateHubnetOrder as initiateDeliveryOrder } from "./orderService.js";
 import { checkOrderStatus as bossuCheckOrderStatus } from "./bossuService.js";
+import {
+  getTransactionStatus as hubnetGetTransactionStatus,
+  formatHubnetReference,
+} from "./hubnetService.js";
 import { incrementCustomerSuccessfulOrders } from "./customerService.js";
 import { logger } from "../utils/logger.js";
 
@@ -359,14 +363,16 @@ export const verifyAllPendingPayments = async (options = {}) => {
       }
     }
 
-    // Also check Bossu orders stuck in "processing"
+    // Also check Bossu and Hubnet orders stuck in "processing"
     const bossuResults = await verifyProcessingBossuOrders();
+    const hubnetResults = await verifyProcessingHubnetOrders();
 
     const duration = Date.now() - startTime;
 
     logger.success("Payment verification completed", {
       ...results,
       bossu: bossuResults,
+      hubnet: hubnetResults,
       durationMs: duration,
     });
 
@@ -374,6 +380,7 @@ export const verifyAllPendingPayments = async (options = {}) => {
       success: true,
       ...results,
       bossu: bossuResults,
+      hubnet: hubnetResults,
       durationMs: duration,
     };
   } catch (error) {
@@ -576,6 +583,156 @@ export const verifyProcessingBossuOrders = async () => {
     return results;
   } catch (error) {
     logger.error("Bossu polling fallback batch failed", {
+      error: error.message,
+    });
+    return { ...results, error: error.message };
+  }
+};
+
+/**
+ * Poll Hubnet check-transaction-status API for orders stuck in "processing"
+ * for over 30 minutes. Acts as a fallback for missed/delayed Hubnet webhooks.
+ * Strictly capped to 4 orders per cycle with spacing to respect Hubnet's rate limits.
+ */
+export const verifyProcessingHubnetOrders = async () => {
+  const prisma = getPrisma();
+  const results = { checked: 0, completed: 0, failed: 0, errors: 0 };
+
+  if (!process.env.HUBNET_API_KEY) {
+    return results;
+  }
+
+  try {
+    const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
+
+    const stuckOrders = await prisma.order.findMany({
+      where: {
+        status: "processing",
+        deliveryProvider: "hubnet",
+        updatedAt: { lte: thirtyMinutesAgo },
+      },
+      select: {
+        id: true,
+        providerOrderId: true,
+        customerPhone: true,
+        customerName: true,
+        bundle: { select: { network: true, volume: true } },
+      },
+      orderBy: { updatedAt: "asc" },
+      take: 4,
+    });
+
+    results.checked = stuckOrders.length;
+
+    if (stuckOrders.length === 0) {
+      return results;
+    }
+
+    logger.info("Checking stuck Hubnet orders via check-transaction-status", {
+      count: stuckOrders.length,
+    });
+
+    for (const order of stuckOrders) {
+      try {
+        const hubnetRef = formatHubnetReference(order.id);
+        const statusResult = await hubnetGetTransactionStatus(hubnetRef);
+
+        if (statusResult.notFound) {
+          logger.warn("Stuck Hubnet order not found on Hubnet", {
+            orderId: order.id,
+            hubnetRef,
+          });
+          continue;
+        }
+
+        if (statusResult.normalizedStatus === "completed") {
+          await prisma.order.update({
+            where: { id: order.id },
+            data: {
+              status: "completed",
+              completedAt: new Date(),
+              providerOrderId:
+                statusResult.trackingId || order.providerOrderId,
+              providerResponse: JSON.stringify({
+                provider: "hubnet",
+                resolvedBy: "polling_fallback",
+                hubnetReference: hubnetRef,
+                trackingId: statusResult.trackingId,
+                hubnetStatus: statusResult.rawStatus,
+                polledAt: new Date().toISOString(),
+              }),
+            },
+          });
+
+          await incrementCustomerSuccessfulOrders({
+            customerPhone: order.customerPhone,
+            customerName: order.customerName,
+          });
+
+          results.completed++;
+          logger.success("Hubnet order resolved via polling", {
+            orderId: order.id,
+            hubnetRef,
+            hubnetStatus: statusResult.rawStatus,
+          });
+        } else if (statusResult.normalizedStatus === "failed") {
+          await prisma.order.update({
+            where: { id: order.id },
+            data: {
+              status: "failed",
+              providerResponse: JSON.stringify({
+                provider: "hubnet",
+                resolvedBy: "polling_fallback",
+                hubnetReference: hubnetRef,
+                trackingId: statusResult.trackingId,
+                hubnetStatus: statusResult.rawStatus,
+                message: statusResult.message,
+                polledAt: new Date().toISOString(),
+              }),
+            },
+          });
+
+          import("./smsService.js")
+            .then(({ notifyAdminOfFailedOrder }) => {
+              notifyAdminOfFailedOrder(
+                order.id,
+                "Hubnet Status Poll",
+                statusResult.message || statusResult.rawStatus || "Failed",
+              );
+            })
+            .catch((err) =>
+              logger.error("Failed to load smsService for Hubnet poll alert", err),
+            );
+
+          results.failed++;
+          logger.warn("Hubnet order failed (resolved via polling)", {
+            orderId: order.id,
+            hubnetRef,
+            hubnetStatus: statusResult.rawStatus,
+          });
+        }
+
+        // Space out Hubnet calls to stay well within rate limits
+        await new Promise((r) => setTimeout(r, 1500));
+      } catch (err) {
+        results.errors++;
+        logger.error("Error polling Hubnet order status", {
+          orderId: order.id,
+          error: err.message,
+        });
+
+        // Stop immediately if rate-limited by Hubnet
+        if (err.isRateLimited || err.httpStatus === 429) {
+          logger.warn("Stopping Hubnet polling batch due to 429 rate limit");
+          break;
+        }
+      }
+    }
+
+    logger.info("Hubnet polling fallback completed", results);
+    return results;
+  } catch (error) {
+    logger.error("Hubnet polling fallback batch failed", {
       error: error.message,
     });
     return { ...results, error: error.message };
