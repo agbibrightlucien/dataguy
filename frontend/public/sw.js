@@ -1,25 +1,38 @@
 // Service Worker for DataGuy Web Push Notifications
 
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener("push", (event) => {
   let data = {
     title: "DataGuy Update",
     body: "You have a new notification",
     url: "/dashboard",
-    icon: "/logo192.png"
+    icon: "/favicon.png",
   };
 
   if (event.data) {
     try {
-      data = event.data.json();
-    } catch (e) {
+      const parsed = event.data.json();
+      data = { ...data, ...parsed };
+    } catch {
       data.body = event.data.text();
     }
   }
 
+  const iconUrl =
+    data.icon && data.icon !== "/logo192.png" ? data.icon : "/favicon.png";
+
   const options = {
     body: data.body,
-    icon: data.icon || "/logo192.png",
-    badge: "/badge.png", // optional small icon for android status bar
+    icon: iconUrl,
+    badge: "/favicon.png",
+    tag: data.tag || undefined,
     vibrate: [100, 50, 100],
     data: {
       url: data.url || "/dashboard",
@@ -27,31 +40,41 @@ self.addEventListener("push", (event) => {
   };
 
   event.waitUntil(
-    self.registration.showNotification(data.title, options)
+    self.registration.showNotification(data.title || "DataGuy Update", options),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
-  const clickActionPromise = clients.matchAll({
-    type: "window",
-    includeUncontrolled: true
-  }).then((windowClients) => {
-    // If a window is already open, navigate it to the link, or open a new window
-    const targetUrl = event.notification.data.url;
-    
-    for (let i = 0; i < windowClients.length; i++) {
-      const client = windowClients[i];
-      if (client.url.includes(self.location.origin) && "focus" in client) {
-        return client.navigate(targetUrl).then(c => c.focus());
+  const rawUrl = event.notification.data?.url || "/";
+  const targetUrl = new URL(rawUrl, self.location.origin).href;
+
+  const clickActionPromise = self.clients
+    .matchAll({
+      type: "window",
+      includeUncontrolled: true,
+    })
+    .then(async (windowClients) => {
+      for (let i = 0; i < windowClients.length; i++) {
+        const client = windowClients[i];
+        if (client.url.startsWith(self.location.origin) && "focus" in client) {
+          try {
+            if ("navigate" in client) {
+              await client.navigate(targetUrl);
+            }
+          } catch {
+            // Fall through to focusing the existing tab
+          }
+          return client.focus();
+        }
       }
-    }
-    
-    if (clients.openWindow) {
-      return clients.openWindow(targetUrl);
-    }
-  });
+
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    });
 
   event.waitUntil(clickActionPromise);
 });
