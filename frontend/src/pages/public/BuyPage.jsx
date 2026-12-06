@@ -748,7 +748,7 @@ export default function BuyPage() {
                       setNetworkFilter(network);
                       setSelectedBundle(null);
                     }}
-                    className="group bg-white rounded-[16px] px-4 py-4 text-left flex items-center gap-3.5 transition-all duration-200 cursor-pointer lusion-shadow border border-transparent hover:border-black/20 hover:-translate-y-0.5"
+                    className="group bg-white rounded-[16px] px-4 py-4 text-left flex items-center gap-3.5 transition-all duration-200 cursor-pointer lusion-shadow border border-transparent hover:border-black/20 hover:-translate-y-0.5 press-scale"
                   >
                     <CarrierLogo
                       network={network}
@@ -845,7 +845,7 @@ export default function BuyPage() {
 
                 {activeBundles.length > 0 ? (
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
-                    {activeBundles.map((bundle) => {
+                    {activeBundles.map((bundle, idx) => {
                       const isSelected = selectedBundle?.id === bundle.id;
                       const showStrike =
                         bundle.isPromo &&
@@ -856,7 +856,10 @@ export default function BuyPage() {
                           key={bundle.id}
                           type="button"
                           onClick={() => setSelectedBundle(bundle)}
-                          className={`group rounded-[14px] px-3.5 py-3 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between border ${
+                          style={{
+                            animationDelay: `${Math.min(idx * 32, 260)}ms`,
+                          }}
+                          className={`animate-card-pop press-scale group rounded-[14px] px-3.5 py-3 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between border ${
                             isSelected
                               ? "bg-black text-white border-black shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
                               : "bg-white text-black border-transparent hover:border-black/15 lusion-shadow hover:-translate-y-0.5"
@@ -1092,10 +1095,13 @@ export default function BuyPage() {
                   </div>
                 )}
 
-                {/* B-Egg Hairline Order Summary */}
+                {/* Hairline Receipt Order Summary */}
                 <div className="pt-2">
                   {selectedBundle ? (
-                    <div className="border-t border-[#E4E6EF]">
+                    <div
+                      key={selectedBundle.id}
+                      className="border-t-2 border-black animate-card-pop"
+                    >
                       <div className="flex justify-between py-2.5 border-b border-[#E4E6EF] text-sm">
                         <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
                           Bundle
