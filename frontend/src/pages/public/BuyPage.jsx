@@ -13,6 +13,7 @@ import {
   ArrowLeft,
   Package,
   Lock,
+  Store,
 } from "lucide-react";
 import {
   Card,
@@ -555,12 +556,10 @@ export default function BuyPage() {
       <main className="max-w-[1320px] mx-auto px-4 sm:px-8 pb-16 pt-2">
         {/* Seller Store Bar */}
         <div className="bg-white rounded-[18px] px-5 sm:px-6 py-4 lusion-shadow flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 animate-fade-in-up">
-          <div className="flex items-center gap-4">
-            <img
-              src="/assets/avatar-seller.jpg"
-              alt={seller?.shopName || seller?.name || "Seller"}
-              className="w-12 h-12 rounded-full object-cover bg-[#E4E6EF]"
-            />
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-full bg-black text-white flex items-center justify-center shrink-0">
+              <Store className="w-5 h-5" />
+            </div>
             <div>
               <h1 className="font-display text-lg font-medium text-black leading-tight">
                 {seller?.shopName || seller?.name}
