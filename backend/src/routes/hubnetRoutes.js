@@ -2,22 +2,40 @@ import express from "express";
 import {
   hubnetWebhook,
   checkDeliveryStatus,
+  verifyMtnNumberPublic,
 } from "../controllers/hubnetController.js";
-import { paymentRateLimiter, apiRateLimiter } from "../middlewares/rateLimiter.js";
+import { authenticate } from "../middlewares/auth.js";
+import { requireAdmin } from "../utils/authorization.js";
+import {
+  webhookRateLimiter,
+  apiRateLimiter,
+  mtnVerificationRateLimiter,
+} from "../middlewares/rateLimiter.js";
 
 const router = express.Router();
 
 /**
  * POST /api/hubnet/webhook
  * Receives delivery status updates from Hubnet
- * This is the ONLY source of truth for delivery status
  */
-router.post("/webhook", paymentRateLimiter, hubnetWebhook);
+router.post("/webhook", webhookRateLimiter, hubnetWebhook);
+
+/**
+ * GET /api/hubnet/verify-mtn?number=0241234567
+ * Public endpoint used during MTN checkout to check eTopup verification status
+ */
+router.get("/verify-mtn", mtnVerificationRateLimiter, verifyMtnNumberPublic);
 
 /**
  * GET /api/hubnet/status/:orderId
- * Check delivery status (for debugging/manual verification)
+ * Admin endpoint to inspect local + live Hubnet delivery status (optional ?sync=true)
  */
-router.get("/status/:orderId", apiRateLimiter, checkDeliveryStatus);
+router.get(
+  "/status/:orderId",
+  authenticate,
+  requireAdmin,
+  apiRateLimiter,
+  checkDeliveryStatus,
+);
 
 export default router;
