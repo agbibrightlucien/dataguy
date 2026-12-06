@@ -170,7 +170,7 @@ router.post(
       title,
       body,
       url: url || "/dashboard",
-      icon: icon || "/favicon.png",
+      icon: icon || "/icon-192.png",
     };
 
     const result = await broadcastPush(target, payload, orderStatus, {
