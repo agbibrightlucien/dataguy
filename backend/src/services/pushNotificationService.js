@@ -158,7 +158,7 @@ export const sendPushNotification = async (dbSubscription, payload) => {
     title: payload.title || "DataGuy Update",
     body: payload.body || "",
     url: payload.url || "/dashboard",
-    icon: payload.icon || "/favicon.png",
+    icon: payload.icon || "/icon-192.png",
     tag: payload.tag || undefined,
   };
 
