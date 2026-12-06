@@ -1,7 +1,14 @@
 import { getPrisma } from "../config/database.js";
 import { AppError } from "../middlewares/errorHandler.js";
 import { logger } from "../utils/logger.js";
+import cache from "../utils/cache.js";
 import { Prisma } from "@prisma/client";
+import {
+  listRefunds as hubnetListRefunds,
+  formatHubnetReference,
+  extractVolumeInMB,
+} from "./hubnetService.js";
+import { attachMtnVerificationToOrders } from "./mtnVerificationService.js";
 
 /**
  * Get all users (agents and sub-agents)
@@ -148,8 +155,10 @@ export const getAllOrders = async (filters = {}) => {
     prisma.order.count({ where }),
   ]);
 
+  const enrichedOrders = await attachMtnVerificationToOrders(orders);
+
   return {
-    orders,
+    orders: enrichedOrders,
     pagination: {
       page,
       limit,
@@ -630,8 +639,10 @@ export const getFailedOrders = async (page = 1, limit = 50) => {
     prisma.order.count({ where: { status: "failed" } }),
   ]);
 
+  const enrichedOrders = await attachMtnVerificationToOrders(orders);
+
   return {
-    orders,
+    orders: enrichedOrders,
     pagination: {
       page,
       limit,
@@ -1064,4 +1075,221 @@ export const deletePlatformExpense = async (id) => {
 
   logger.info("Platform expense deleted", { id });
   return expense;
+};
+
+/**
+ * Fetch recent Hubnet refunds (up to 200) and cross-match against local Orders
+ * so admins can immediately see which DataGuy orders were refunded.
+ */
+export const getHubnetRefundsWithMatches = async ({
+  forceRefresh = false,
+} = {}) => {
+  const cacheKey = "hubnet:refunds";
+
+  if (!forceRefresh) {
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      return { ...cached, cached: true };
+    }
+  }
+
+  const refundResponse = await hubnetListRefunds();
+  const refunds = refundResponse.refunds || [];
+
+  if (refunds.length === 0) {
+    const emptyPayload = {
+      success: true,
+      refunds: [],
+      summary: {
+        totalCount: 0,
+        totalAmount: 0,
+        matchedCount: 0,
+        needsAttentionCount: 0,
+      },
+      fetchedAt: new Date().toISOString(),
+    };
+    cache.set(cacheKey, emptyPayload, 2 * 60 * 1000);
+    return { ...emptyPayload, cached: false };
+  }
+
+  const prisma = getPrisma();
+
+  // Gather candidate lookup keys for a single batched DB query
+  const candidateRefs = new Set();
+  const candidatePhones = new Set();
+  for (const r of refunds) {
+    if (r.reference) candidateRefs.add(String(r.reference).trim());
+    if (r.phone) candidatePhones.add(r.phone);
+  }
+
+  const orConditions = [];
+  if (candidateRefs.size > 0) {
+    const refsArr = [...candidateRefs];
+    orConditions.push({ id: { in: refsArr } });
+    orConditions.push({ providerOrderId: { in: refsArr } });
+  }
+  if (candidatePhones.size > 0) {
+    orConditions.push({ customerPhone: { in: [...candidatePhones] } });
+  }
+
+  let candidateOrders = [];
+  if (orConditions.length > 0) {
+    candidateOrders = await prisma.order.findMany({
+      where: {
+        deliveryProvider: "hubnet",
+        OR: orConditions,
+      },
+      include: {
+        bundle: {
+          select: {
+            network: true,
+            volume: true,
+          },
+        },
+        seller: {
+          select: {
+            id: true,
+            name: true,
+            phone: true,
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+    });
+  }
+
+  // Build fast lookup indexes
+  const byExactId = new Map();
+  const byTruncatedRef = new Map();
+  const byProviderOrderId = new Map();
+  const byPhone = new Map();
+
+  for (const ord of candidateOrders) {
+    byExactId.set(ord.id, ord);
+    try {
+      byTruncatedRef.set(formatHubnetReference(ord.id), ord);
+    } catch {
+      // ignore
+    }
+    if (ord.providerOrderId) {
+      byProviderOrderId.set(ord.providerOrderId, ord);
+    }
+    if (ord.customerPhone) {
+      if (!byPhone.has(ord.customerPhone)) {
+        byPhone.set(ord.customerPhone, []);
+      }
+      byPhone.get(ord.customerPhone).push(ord);
+    }
+  }
+
+  const parseVolumeMB = (vol) => {
+    if (vol === null || vol === undefined) return null;
+    const str = String(vol).trim();
+    if (/^\d+$/.test(str)) return parseInt(str, 10);
+    try {
+      return extractVolumeInMB(str);
+    } catch {
+      return null;
+    }
+  };
+
+  let totalAmount = 0;
+  let matchedCount = 0;
+  let needsAttentionCount = 0;
+
+  const enrichedRefunds = refunds.map((refund) => {
+    totalAmount += Number(refund.amount) || 0;
+
+    let matchedOrder = null;
+
+    if (refund.reference) {
+      const ref = String(refund.reference).trim();
+      matchedOrder =
+        byExactId.get(ref) ||
+        byTruncatedRef.get(ref) ||
+        byProviderOrderId.get(ref) ||
+        null;
+    }
+
+    // Fallback: match by customer phone + volume (and closest timestamp if date available)
+    if (!matchedOrder && refund.phone && byPhone.has(refund.phone)) {
+      const phoneOrders = byPhone.get(refund.phone);
+      const refundMB = parseVolumeMB(refund.volume);
+      const refundTime = refund.date ? new Date(refund.date).getTime() : null;
+
+      let candidates = phoneOrders;
+      if (refundMB !== null) {
+        const volMatched = phoneOrders.filter((o) => {
+          const ordMB = parseVolumeMB(o.bundle?.volume);
+          return ordMB !== null && Math.abs(ordMB - refundMB) <= 10;
+        });
+        if (volMatched.length > 0) candidates = volMatched;
+      }
+
+      if (refundTime && !Number.isNaN(refundTime)) {
+        // Pick closest order created on or before refund time (within 7 days)
+        const sorted = [...candidates].sort(
+          (a, b) =>
+            Math.abs(new Date(a.createdAt).getTime() - refundTime) -
+            Math.abs(new Date(b.createdAt).getTime() - refundTime),
+        );
+        const best = sorted[0];
+        if (
+          best &&
+          Math.abs(new Date(best.createdAt).getTime() - refundTime) <=
+            7 * 24 * 60 * 60 * 1000
+        ) {
+          matchedOrder = best;
+        }
+      } else if (candidates.length === 1) {
+        matchedOrder = candidates[0];
+      }
+    }
+
+    if (matchedOrder) {
+      matchedCount++;
+      if (
+        matchedOrder.status === "completed" ||
+        matchedOrder.status === "processing"
+      ) {
+        needsAttentionCount++;
+      }
+    }
+
+    return {
+      ...refund,
+      matchedOrder: matchedOrder
+        ? {
+            id: matchedOrder.id,
+            status: matchedOrder.status,
+            customerPhone: matchedOrder.customerPhone,
+            pricePaid: matchedOrder.pricePaid,
+            deliveryProvider: matchedOrder.deliveryProvider,
+            paymentProvider: matchedOrder.paymentProvider,
+            paymentReference: matchedOrder.paymentReference,
+            providerOrderId: matchedOrder.providerOrderId,
+            createdAt: matchedOrder.createdAt,
+            completedAt: matchedOrder.completedAt,
+            bundle: matchedOrder.bundle,
+            seller: matchedOrder.seller,
+          }
+        : null,
+    };
+  });
+
+  const payload = {
+    success: true,
+    refunds: enrichedRefunds,
+    summary: {
+      totalCount: enrichedRefunds.length,
+      totalAmount: Number(totalAmount.toFixed(2)),
+      matchedCount,
+      needsAttentionCount,
+    },
+    fetchedAt: new Date().toISOString(),
+  };
+
+  cache.set(cacheKey, payload, 2 * 60 * 1000);
+  return { ...payload, cached: false };
 };
