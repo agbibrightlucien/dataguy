@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Bell, Smartphone, ShieldAlert, Server, Webhook } from "lucide-react";
+import {
+  Bell,
+  Smartphone,
+  ShieldAlert,
+  Server,
+  Webhook,
+  Send,
+} from "lucide-react";
 import {
   Card,
   CardHeader,
@@ -8,11 +15,19 @@ import {
   CardDescription,
   CardContent,
   Badge,
+  Button,
   Spinner,
   Reveal,
 } from "../../components/ui";
 import { authApi } from "../../api";
 import { useAuthStore } from "../../stores";
+import {
+  isPushSupported,
+  isIosWithoutStandalone,
+  getNotificationPermissionState,
+  subscribeUserToPush,
+  sendTestPushNotification,
+} from "../../utils/pushNotifications";
 import toast from "react-hot-toast";
 
 const DEFAULT_PREFS = {
@@ -24,7 +39,7 @@ const DEFAULT_PREFS = {
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
-  const { isAdmin } = useAuthStore();
+  const { user, isAdmin } = useAuthStore();
 
   const { data: profileResponse, isLoading } = useQuery({
     queryKey: ["auth", "profile"],
@@ -32,6 +47,14 @@ export default function SettingsPage() {
   });
 
   const [localOverrides, setLocalOverrides] = useState({});
+  const [pushState, setPushState] = useState(() =>
+    getNotificationPermissionState(),
+  );
+  const [enablingPush, setEnablingPush] = useState(false);
+  const [testingPush, setTestingPush] = useState(false);
+
+  const iosNeedsHomeScreen = isIosWithoutStandalone();
+  const pushSupported = isPushSupported();
 
   const preferences = {
     ...DEFAULT_PREFS,
@@ -54,6 +77,32 @@ export default function SettingsPage() {
     const newPrefs = { ...preferences, [key]: !preferences[key] };
     setLocalOverrides((prev) => ({ ...prev, [key]: newPrefs[key] }));
     updatePreferencesMutation.mutate(newPrefs);
+  };
+
+  const handleEnablePush = async () => {
+    setEnablingPush(true);
+    try {
+      await subscribeUserToPush(user?.phone || null, user?.role || "agent");
+      setPushState(getNotificationPermissionState());
+      toast.success("Push notifications enabled on this device");
+    } catch (error) {
+      setPushState(getNotificationPermissionState());
+      toast.error(error?.message || "Could not enable push notifications.");
+    } finally {
+      setEnablingPush(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    setTestingPush(true);
+    try {
+      const res = await sendTestPushNotification();
+      toast.success(res?.message || "Test notification sent");
+    } catch (error) {
+      toast.error(error?.message || "Could not send test notification.");
+    } finally {
+      setTestingPush(false);
+    }
   };
 
   if (isLoading) {
@@ -83,6 +132,75 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg font-medium">
               <Bell className="w-4 h-4 text-black" />
+              Browser Push Notifications
+            </CardTitle>
+            <CardDescription>
+              Connect this device to receive live alerts for orders, deliveries, and payouts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="p-4 bg-[#F0F1FA] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <p className="font-medium text-sm text-black">Device Status</p>
+                  {iosNeedsHomeScreen ? (
+                    <Badge variant="warning">Install Required</Badge>
+                  ) : !pushSupported ? (
+                    <Badge variant="secondary">Unsupported</Badge>
+                  ) : pushState === "granted" ? (
+                    <Badge variant="success">Enabled</Badge>
+                  ) : pushState === "denied" ? (
+                    <Badge variant="danger">Blocked</Badge>
+                  ) : (
+                    <Badge variant="secondary">Not Enabled</Badge>
+                  )}
+                </div>
+                <p className="text-xs text-[#686E7E] mt-1">
+                  {iosNeedsHomeScreen
+                    ? "On iPhone, tap Share then Add to Home Screen, open the installed DataGuy app, and enable notifications there."
+                    : !pushSupported
+                    ? "This browser does not support Web Push notifications."
+                    : pushState === "denied"
+                    ? "Notifications are blocked in your browser site settings. Allow notifications for this site, then refresh."
+                    : pushState === "granted"
+                    ? "This browser is permitted to receive alerts. Use Sync or Send Test to verify delivery."
+                    : "Turn on browser alerts to get instant updates on this device."}
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleEnablePush}
+                  disabled={enablingPush || (!pushSupported && !iosNeedsHomeScreen)}
+                >
+                  {enablingPush
+                    ? "Enabling..."
+                    : pushState === "granted"
+                    ? "Sync Device"
+                    : "Enable Alerts"}
+                </Button>
+                {pushState === "granted" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleTestPush}
+                    disabled={testingPush}
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    {testingPush ? "Sending..." : "Send Test"}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Reveal>
+
+        <Reveal as={Card} delay={60}>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg font-medium">
+              <Bell className="w-4 h-4 text-black" />
               Notification Preferences
             </CardTitle>
             <CardDescription>
@@ -94,7 +212,7 @@ export default function SettingsPage() {
               {
                 key: "notifyNewOrders",
                 title: "New Order Alerts",
-                desc: "Receive notifications when a new order is placed.",
+                desc: "Receive notifications when a new order is placed or delivered.",
               },
               {
                 key: "notifyWithdrawals",
@@ -140,7 +258,7 @@ export default function SettingsPage() {
         </Reveal>
 
         {isAdmin() && (
-          <Reveal as={Card} delay={80}>
+          <Reveal as={Card} delay={120}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg font-medium">
                 <Server className="w-4 h-4 text-black" />
