@@ -564,154 +564,197 @@ export default function BuyPage() {
           <Badge variant="success">Store active</Badge>
         </div>
 
-        {/* Two-Column Buy Workspace */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-          {/* Left Column: Network & Bundle Selection */}
-          <div className="lg:col-span-7 xl:col-span-8 space-y-6">
-            {/* Step 1: Network Selector */}
-            <section className="space-y-3">
-              <h2 className="font-display text-xl sm:text-2xl font-normal text-black">
-                1. Choose network
+        {/* Progressive Buy Flow */}
+        {!networkFilter ? (
+          <section className="max-w-3xl mx-auto py-4 sm:py-8 space-y-5 animate-fade-in-up">
+            <div>
+              <h2 className="font-display text-2xl sm:text-[32px] font-normal tracking-[-0.02em] text-black">
+                Select a network
               </h2>
+              <p className="text-sm text-[#686E7E] mt-1.5">
+                Pick your mobile network to see available data bundles.
+              </p>
+            </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {networks.map((network) => {
-                  const isActive = networkFilter === network;
-                  return (
-                    <button
-                      key={network}
-                      type="button"
-                      onClick={() => {
-                        setNetworkFilter(network);
-                        if (selectedBundle?.network !== network) {
-                          setSelectedBundle(null);
-                        }
-                      }}
-                      className={`bg-white rounded-[14px] px-3.5 py-3 text-left flex items-center gap-3 transition-all duration-200 cursor-pointer lusion-shadow ${
-                        isActive
-                          ? "ring-[1.6px] ring-black"
-                          : "hover:bg-[#FAFAFF]"
-                      }`}
-                    >
-                      <CarrierLogo
-                        network={network}
-                        showLabel={false}
-                        size="md"
-                      />
-                      <div className="min-w-0">
-                        <div className="font-medium text-sm text-black truncate">
-                          {getNetworkLabel(network)}
-                        </div>
-                        <div className="text-[11px] text-[#686E7E] truncate">
-                          {getNetworkSubtitle(network)}
-                        </div>
+            {networks.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                {networks.map((network) => (
+                  <button
+                    key={network}
+                    type="button"
+                    onClick={() => {
+                      setNetworkFilter(network);
+                      setSelectedBundle(null);
+                    }}
+                    className="group bg-white rounded-[16px] px-4 py-4 text-left flex items-center gap-3.5 transition-all duration-200 cursor-pointer lusion-shadow border border-transparent hover:border-black/20 hover:-translate-y-0.5"
+                  >
+                    <CarrierLogo
+                      network={network}
+                      showLabel={false}
+                      size="lg"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-medium text-[15px] text-black truncate">
+                        {getNetworkLabel(network)}
                       </div>
-                    </button>
-                  );
-                })}
+                      <div className="text-xs text-[#686E7E] truncate mt-0.5">
+                        {getNetworkSubtitle(network)}
+                      </div>
+                    </div>
+                  </button>
+                ))}
               </div>
-            </section>
-
-            {/* Step 2: Compact Editorial Bundles Grid */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-4">
+            ) : (
+              <Card className="p-10 text-center">
+                <div className="w-12 h-12 bg-[#F0F1FA] rounded-full flex items-center justify-center mx-auto mb-3">
+                  <Package className="w-5 h-5 text-[#686E7E]" />
+                </div>
+                <h3 className="font-display text-lg text-black mb-1">
+                  No bundles available
+                </h3>
+                <p className="text-sm text-[#686E7E]">
+                  This seller has not listed any data bundles yet.
+                </p>
+              </Card>
+            )}
+          </section>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+            {/* Left Column: Network Switcher + Revealed Bundles */}
+            <div className="lg:col-span-7 xl:col-span-8 space-y-6">
+              {/* Network Selector */}
+              <section className="space-y-3">
                 <h2 className="font-display text-xl sm:text-2xl font-normal text-black">
-                  2. Choose data bundle
+                  Select a network
                 </h2>
-                {networkFilter && (
-                  <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
-                    {getNetworkLabel(networkFilter)}, {activeBundles.length}{" "}
-                    packages
-                  </span>
-                )}
-              </div>
 
-              {!networkFilter ? (
-                <Card className="p-8 sm:p-10 text-center">
-                  <div className="w-11 h-11 bg-[#F0F1FA] rounded-full flex items-center justify-center mx-auto mb-3">
-                    <Package className="w-5 h-5 text-[#686E7E]" />
-                  </div>
-                  <h3 className="font-display text-base font-medium text-black mb-1">
-                    Select a network first
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#686E7E]">
-                    Choose a network above to view available data packages.
-                  </p>
-                </Card>
-              ) : activeBundles.length > 0 ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 animate-fade-in-up">
-                  {activeBundles.map((bundle) => {
-                    const isSelected = selectedBundle?.id === bundle.id;
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {networks.map((network) => {
+                    const isActive = networkFilter === network;
                     return (
                       <button
-                        key={bundle.id}
+                        key={network}
                         type="button"
-                        onClick={() => setSelectedBundle(bundle)}
-                        className={`group rounded-[14px] px-3.5 py-3 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between border ${
-                          isSelected
-                            ? "bg-black text-white border-black shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
-                            : "bg-white text-black border-transparent hover:border-black/15 lusion-shadow hover:-translate-y-0.5"
+                        onClick={() => {
+                          setNetworkFilter(network);
+                          if (selectedBundle?.network !== network) {
+                            setSelectedBundle(null);
+                          }
+                        }}
+                        className={`bg-white rounded-[14px] px-3.5 py-3 text-left flex items-center gap-3 transition-all duration-200 cursor-pointer lusion-shadow ${
+                          isActive
+                            ? "ring-[1.6px] ring-black"
+                            : "hover:bg-[#FAFAFF] opacity-80 hover:opacity-100"
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-display text-lg sm:text-[20px] font-medium tracking-[-0.02em] leading-none">
-                            {bundle.volume}
-                          </span>
-                          <span
-                            className={`w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                              isSelected
-                                ? "bg-white"
-                                : "border border-[#D5D8E5] group-hover:border-black/40"
-                            }`}
-                          >
-                            {isSelected && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#1A2FFB]" />
-                            )}
-                          </span>
-                        </div>
-
-                        <div
-                          className={`mt-2.5 pt-2 border-t flex items-baseline justify-between gap-1.5 ${
-                            isSelected ? "border-white/15" : "border-[#E4E6EF]"
-                          }`}
-                        >
-                          <span
-                            className={`font-mono text-[13px] font-medium tabular-nums shrink-0 whitespace-nowrap ${
-                              isSelected ? "text-white" : "text-black"
-                            }`}
-                          >
-                            {formatCurrency(bundle.price)}
-                          </span>
-                          <span
-                            className={`font-mono text-[9px] uppercase tracking-[0.04em] truncate ${
-                              isSelected ? "text-[#9BA0AE]" : "text-[#686E7E]"
-                            }`}
-                          >
-                            {bundle.validity || "Non-expiry"}
-                          </span>
+                        <CarrierLogo
+                          network={network}
+                          showLabel={false}
+                          size="md"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-medium text-sm text-black truncate">
+                            {getNetworkLabel(network)}
+                          </div>
+                          <div className="text-[11px] text-[#686E7E] truncate">
+                            {getNetworkSubtitle(network)}
+                          </div>
                         </div>
                       </button>
                     );
                   })}
                 </div>
-              ) : (
-                <Card className="p-12 text-center">
-                  <div className="w-14 h-14 bg-[#F0F1FA] rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Package className="w-6 h-6 text-[#686E7E]" />
-                  </div>
-                  <h3 className="font-display text-lg text-black mb-1">
-                    No bundles available
-                  </h3>
-                  <p className="text-sm text-[#686E7E]">
-                    This seller has not listed bundles for this network yet.
-                  </p>
-                </Card>
-              )}
-            </section>
-          </div>
+              </section>
 
-          {/* Right Column: Sticky Order Checkout Panel */}
-          <div className="lg:col-span-5 xl:col-span-4">
+              {/* Revealed Data Bundles */}
+              <section
+                key={networkFilter}
+                className="space-y-3 animate-fade-in-up"
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <h2 className="font-display text-xl sm:text-2xl font-normal text-black">
+                    Choose a data bundle
+                  </h2>
+                  <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#686E7E]">
+                    {getNetworkLabel(networkFilter)}, {activeBundles.length}{" "}
+                    packages
+                  </span>
+                </div>
+
+                {activeBundles.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                    {activeBundles.map((bundle) => {
+                      const isSelected = selectedBundle?.id === bundle.id;
+                      return (
+                        <button
+                          key={bundle.id}
+                          type="button"
+                          onClick={() => setSelectedBundle(bundle)}
+                          className={`group rounded-[14px] px-3.5 py-3 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between border ${
+                            isSelected
+                              ? "bg-black text-white border-black shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
+                              : "bg-white text-black border-transparent hover:border-black/15 lusion-shadow hover:-translate-y-0.5"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-display text-lg sm:text-[20px] font-medium tracking-[-0.02em] leading-none">
+                              {bundle.volume}
+                            </span>
+                            <span
+                              className={`w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                                isSelected
+                                  ? "bg-white"
+                                  : "border border-[#D5D8E5] group-hover:border-black/40"
+                              }`}
+                            >
+                              {isSelected && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#1A2FFB]" />
+                              )}
+                            </span>
+                          </div>
+
+                          <div
+                            className={`mt-2.5 pt-2 border-t flex items-baseline justify-between gap-1.5 ${
+                              isSelected ? "border-white/15" : "border-[#E4E6EF]"
+                            }`}
+                          >
+                            <span
+                              className={`font-mono text-[13px] font-medium tabular-nums shrink-0 whitespace-nowrap ${
+                                isSelected ? "text-white" : "text-black"
+                              }`}
+                            >
+                              {formatCurrency(bundle.price)}
+                            </span>
+                            <span
+                              className={`font-mono text-[9px] uppercase tracking-[0.04em] truncate ${
+                                isSelected ? "text-[#9BA0AE]" : "text-[#686E7E]"
+                              }`}
+                            >
+                              {bundle.validity || "Non-expiry"}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Card className="p-12 text-center">
+                    <div className="w-14 h-14 bg-[#F0F1FA] rounded-full flex items-center justify-center mx-auto mb-4">
+                      <Package className="w-6 h-6 text-[#686E7E]" />
+                    </div>
+                    <h3 className="font-display text-lg text-black mb-1">
+                      No bundles available
+                    </h3>
+                    <p className="text-sm text-[#686E7E]">
+                      This seller has not listed bundles for this network yet.
+                    </p>
+                  </Card>
+                )}
+              </section>
+            </div>
+
+            {/* Right Column: Sticky Order Checkout Panel */}
+            <div className="lg:col-span-5 xl:col-span-4 animate-fade-in-up">
             <div
               ref={formRef}
               className="bg-white rounded-[20px] p-6 sm:p-8 lusion-shadow lg:sticky lg:top-24 space-y-6"
@@ -935,6 +978,7 @@ export default function BuyPage() {
             </div>
           </div>
         </div>
+        )}
 
         {/* Become an Agent Strip */}
         <div className="mt-14 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white rounded-[20px] px-6 sm:px-8 py-6 lusion-shadow">
