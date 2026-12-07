@@ -22,6 +22,7 @@ import {
   AlertTriangle,
   Users,
   Clock,
+  MessageSquare,
 } from "lucide-react";
 import {
   Card,
@@ -137,7 +138,48 @@ const getDefaultFormState = () => {
     rewardType: "DATA_BUNDLE",
     rewardBundleId: "",
     rewardAmountGhs: "",
+    sendLaunchSms: true,
   };
+};
+
+const buildLaunchSmsPreview = (form, bundles = []) => {
+  const sampleUrl = "https://www.dataguy.shop/buy/a03mu2eorknybkb5wyal58mp";
+  const suffix = ` Buy: ${sampleUrl}`;
+  const maxBody = Math.max(36, 160 - suffix.length);
+  const d = form.endsAt ? new Date(form.endsAt) : new Date();
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const endStr = Number.isNaN(d.getTime())
+    ? "soon"
+    : `${months[d.getMonth()]} ${d.getDate()}`;
+
+  const bundle = bundles.find((b) => b.id === form.rewardBundleId);
+  const prize = bundle ? `${bundle.network} ${bundle.volume} free` : "free data";
+  const net = form.qualifyingNetwork && form.qualifyingNetwork !== "ALL" ? `${form.qualifyingNetwork} ` : "";
+
+  let req = `Buy ${net}data`;
+  if (form.minVolumeGb) req = `Buy ${form.minVolumeGb}GB+ ${net}data`;
+  else if (form.minSpendGhs) req = `Spend GHS ${Number(form.minSpendGhs).toFixed(0)}+`;
+  else if (form.minOrdersCount) req = `Place ${form.minOrdersCount}+ orders`;
+
+  let body;
+  if (form.type === "PRICE_OVERRIDE") {
+    const cleanName = (form.name || "").trim();
+    const named = `DataGuy Promo (${cleanName}): Lower data prices live till ${endStr}!`;
+    body = cleanName && named.length <= maxBody
+      ? named
+      : `DataGuy Promo LIVE! Enjoy lower data prices till ${endStr}.`;
+  } else if (form.type === "RAFFLE_DRAW") {
+    body = `DataGuy Promo! ${req} till ${endStr} for a chance to win ${prize}.`;
+  } else if (form.type === "MILESTONE_REWARD") {
+    body = `DataGuy Promo! ${req} till ${endStr} & get ${prize}.`;
+  } else {
+    body = `DataGuy Promo! Top ${form.maxWinners || 3} buyers till ${endStr} win ${prize}.`;
+  }
+
+  if (body.length > maxBody) {
+    body = `${body.slice(0, maxBody - 1).trimEnd()}.`;
+  }
+  return `${body}${suffix}`;
 };
 
 const getLifecycleBadge = (status) => {
@@ -446,6 +488,20 @@ export default function AdminPromotionsPage() {
     },
   });
 
+  const sendLaunchSmsMutation = useMutation({
+    mutationFn: (id) => promotionsApi.sendLaunchSms(id),
+    onSuccess: (res) => {
+      toast.success(res?.message || "Launch SMS sent.");
+      queryClient.invalidateQueries({
+        queryKey: ["admin", "promotion", selectedPromoId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["admin", "promotions"] });
+    },
+    onError: (err) => {
+      toast.error(getErrorMessage(err, "Failed to send launch SMS."));
+    },
+  });
+
   // Form modal helpers
   const openCreateModal = (defaultType = "PRICE_OVERRIDE") => {
     setEditingPromo(null);
@@ -480,6 +536,7 @@ export default function AdminPromotionsPage() {
       rewardAmountGhs: promo.rewardAmountGhs
         ? String(Number(promo.rewardAmountGhs))
         : "",
+      sendLaunchSms: promo.sendLaunchSms !== false,
     });
     setShowFormModal(true);
   };
@@ -547,6 +604,11 @@ export default function AdminPromotionsPage() {
         formState.rewardAmountGhs !== ""
           ? Number(formState.rewardAmountGhs)
           : null,
+      sendLaunchSms:
+        formState.type === "PRICE_OVERRIDE" ||
+        formState.targetAudience === "customer"
+          ? Boolean(formState.sendLaunchSms)
+          : false,
     };
 
     if (editingPromo) {
@@ -689,10 +751,37 @@ export default function AdminPromotionsPage() {
                         ({selectedPromo.applyToUssd ? "Web + USSD" : "Web only"})
                       </span>
                     )}
+                    {(selectedPromo.type === "PRICE_OVERRIDE" ||
+                      selectedPromo.targetAudience === "customer") && (
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2 py-0.5 rounded-full bg-[#F0F1FA] text-black">
+                        <MessageSquare className="w-3 h-3" />
+                        {selectedPromo.launchSmsSentAt
+                          ? `Launch SMS sent (${selectedPromo.launchSmsSentCount ?? 0})`
+                          : selectedPromo.sendLaunchSms !== false
+                            ? "Auto SMS on start"
+                            : "Launch SMS off"}
+                      </span>
+                    )}
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2.5 flex-wrap">
+                  {(selectedPromo.type === "PRICE_OVERRIDE" ||
+                    selectedPromo.targetAudience === "customer") &&
+                    selectedPromo.lifecycleStatus === "live" &&
+                    (!selectedPromo.launchSmsSentAt ||
+                      Number(selectedPromo.launchSmsSentCount || 0) === 0) && (
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          sendLaunchSmsMutation.mutate(selectedPromo.id)
+                        }
+                        isLoading={sendLaunchSmsMutation.isPending}
+                      >
+                        <MessageSquare className="w-4 h-4" />
+                        Send Launch SMS Now
+                      </Button>
+                    )}
                   <Button
                     variant={selectedPromo.isActive ? "outline" : "primary"}
                     onClick={() =>
@@ -1827,6 +1916,46 @@ export default function AdminPromotionsPage() {
                     tickets, each person can still only win once)
                   </span>
                 </label>
+              )}
+            </div>
+          )}
+
+          {/* Auto Launch SMS Toggle + Preview (Customer-facing promos only) */}
+          {(isPriceOverride || formState.targetAudience === "customer") && (
+            <div className="p-4 rounded-[14px] bg-[#F8F9FD] border border-[#E4E6EF] space-y-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formState.sendLaunchSms}
+                  onChange={(e) =>
+                    setFormState((p) => ({
+                      ...p,
+                      sendLaunchSms: e.target.checked,
+                    }))
+                  }
+                  className="w-4 h-4 mt-0.5 accent-black rounded"
+                />
+                <div className="text-xs">
+                  <span className="font-medium text-black block">
+                    Auto-send launch SMS when this promotion starts
+                  </span>
+                  <span className="text-[#686E7E]">
+                    Sent automatically once the start time is reached to repeat customers with 2+ total orders, including the link of the agent or sub-agent they last bought from.
+                  </span>
+                </div>
+              </label>
+              {formState.sendLaunchSms && (
+                <div className="bg-white border border-[#E4E6EF] rounded-[10px] p-3 space-y-1">
+                  <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.06em] text-[#686E7E]">
+                    <span>SMS Preview</span>
+                    <span>
+                      {buildLaunchSmsPreview(formState, allBundles).length} / 160 chars (1 page)
+                    </span>
+                  </div>
+                  <p className="font-mono text-[11px] text-black break-all leading-relaxed">
+                    {buildLaunchSmsPreview(formState, allBundles)}
+                  </p>
+                </div>
               )}
             </div>
           )}

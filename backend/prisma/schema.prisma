@@ -442,6 +442,10 @@ model Promotion {
   rewardBundleId       String?                @map("reward_bundle_id")
   rewardAmountGhs      Decimal?               @map("reward_amount_ghs") @db.Decimal(10, 2)
 
+  sendLaunchSms        Boolean                @default(true) @map("send_launch_sms")
+  launchSmsSentAt      DateTime?              @map("launch_sms_sent_at")
+  launchSmsSentCount   Int?                   @map("launch_sms_sent_count")
+
   createdBy            String?                @map("created_by")
   createdAt            DateTime               @default(now()) @map("created_at")
   updatedAt            DateTime               @updatedAt @map("updated_at")

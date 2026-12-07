@@ -13,6 +13,7 @@ import {
   fulfillRewardAdmin,
   notifyWinnerAdmin,
   cancelRewardAdmin,
+  sendLaunchSmsAdmin,
 } from "../controllers/promotionController.js";
 import { authenticate } from "../middlewares/auth.js";
 import { requireAdmin } from "../utils/authorization.js";
@@ -43,5 +44,6 @@ router.post("/:id/draw", drawWinnersAdmin);
 router.post("/:id/rewards/:rewardId/fulfill", fulfillRewardAdmin);
 router.post("/:id/rewards/:rewardId/notify", notifyWinnerAdmin);
 router.patch("/:id/rewards/:rewardId/cancel", cancelRewardAdmin);
+router.post("/:id/send-launch-sms", sendLaunchSmsAdmin);
 
 export default router;

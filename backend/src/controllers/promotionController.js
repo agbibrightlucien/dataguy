@@ -12,6 +12,7 @@ import {
   fulfillPromotionReward,
   cancelPromotionReward,
   notifyPromotionWinner,
+  dispatchPromotionLaunchSms,
 } from "../services/promotionService.js";
 
 /**
@@ -223,6 +224,25 @@ export const notifyWinnerAdmin = async (req, res, next) => {
     res.json({
       success: true,
       message: "Winner notification sent",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Admin: Manually trigger launch SMS for an active customer promotion
+ * POST /api/promotions/:id/send-launch-sms
+ */
+export const sendLaunchSmsAdmin = async (req, res, next) => {
+  try {
+    const result = await dispatchPromotionLaunchSms(req.params.id, {
+      forceManual: true,
+    });
+    res.json({
+      success: true,
+      message: result.message || "Promotion launch SMS processed",
       data: result,
     });
   } catch (error) {
