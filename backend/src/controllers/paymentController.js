@@ -272,13 +272,13 @@ export const paystackWebhook = asyncHandler(async (req, res) => {
           logger.info("Order status after confirmation error", {
             orderId,
             status: currentOrder.status,
-            hubnetOrderId: currentorder.providerOrderId,
+            hubnetOrderId: currentOrder.providerOrderId,
           });
 
           // If payment is confirmed but not sent to Hubnet, send it now
           if (
             currentOrder.status === "payment_confirmed" &&
-            !currentorder.providerOrderId
+            !currentOrder.providerOrderId
           ) {
             logger.info("Attempting Hubnet after confirmation error", {
               orderId,
@@ -479,13 +479,13 @@ export const verifyAndProcessPayment = asyncHandler(async (req, res) => {
         logger.info("Order already processed, checking if Hubnet needed", {
           orderId,
           status: currentOrder.status,
-          hubnetOrderId: currentorder.providerOrderId,
+          hubnetOrderId: currentOrder.providerOrderId,
         });
 
         // If payment is confirmed but not sent to Hubnet, send it now
         if (
           currentOrder.status === "payment_confirmed" &&
-          !currentorder.providerOrderId
+          !currentOrder.providerOrderId
         ) {
           logger.info("=== CALLBACK ERROR HANDLER: CALLING HUBNET ===", {
             orderId,
@@ -661,11 +661,19 @@ export const moolreWebhook = asyncHandler(async (req, res) => {
       return res.status(200).json({ success: true, message: "Order already processed" });
     }
 
-    if (order.status === "payment_confirmed") {
+    if (
+      order.status === "payment_confirmed" ||
+      (order.status === "failed" && !order.providerOrderId)
+    ) {
       try {
         const hubnetResult = await initiateHubnetOrder(orderId);
         logger.success("Hubnet order initiated on retry", { orderId, status: hubnetResult.status });
-      } catch (err) { /* ignore */ }
+      } catch (err) {
+        logger.error("Failed to initiate Hubnet order on Moolre webhook retry", {
+          orderId,
+          error: err.message,
+        });
+      }
       return res.status(200).json({ received: true });
     }
 
