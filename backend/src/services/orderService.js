@@ -349,7 +349,11 @@ export const initiateDeliveryOrder = async (orderId) => {
       return order;
     }
 
-    // STEP 1: Generate a unique lock ID and ATOMICALLY claim this order
+    // STEP 1: Generate a unique lock ID and ATOMICALLY claim this order.
+    // IMPORTANT: Keep status unchanged (payment_confirmed / failed) while the
+    // provider HTTP request is in flight. Only promote to "processing" AFTER
+    // Hubnet/Bossu confirms acceptance so crashes/restarts/errors never leave
+    // an unsent order falsely stuck in "processing".
     const lockId = `DELIV-LOCK-${orderId}-${Date.now()}`;
     logger.info("Attempting to acquire delivery lock", { orderId, lockId });
 
@@ -364,7 +368,6 @@ export const initiateDeliveryOrder = async (orderId) => {
       data: {
         providerOrderId: lockId,
         deliveryProvider: activeProvider,
-        status: "processing",
       },
     });
 
@@ -395,20 +398,14 @@ export const initiateDeliveryOrder = async (orderId) => {
       return currentOrder;
     }
 
-    logger.info(`Order locked for ${activeProvider} processing`, {
-      orderId,
-      lockId,
-    });
-
-    logger.info(`SENDING ORDER TO ${activeProvider.toUpperCase()}`, {
-      orderId,
-      status: "processing",
-      customerPhone: order.customerPhone,
-      network: order.bundle.network,
-      volume: order.bundle.volume,
-    });
-
     try {
+      logger.info(`Order locked for ${activeProvider} dispatch`, {
+        orderId,
+        lockId,
+        customerPhone: order.customerPhone,
+        network: order.bundle.network,
+        volume: order.bundle.volume,
+      });
       // Step 2: Check provider balance where required (Hubnet validates wallet
       // balance atomically on purchase; skipping pre-flight check_balance cuts
       // Hubnet API usage in half and prevents unnecessary 429 rate limits).
@@ -456,19 +453,36 @@ export const initiateDeliveryOrder = async (orderId) => {
         throw new AppError(`Failed to initiate ${activeProvider} transaction`, 500);
       }
 
+      const confirmedProviderId =
+        providerTransaction.transactionId ||
+        providerTransaction.batchId ||
+        providerTransaction.paymentId ||
+        null;
+
+      // For Hubnet, never silently fall back to the internal DELIV-LOCK ID if no
+      // provider transaction/batch/payment ID was returned. Reconcile live instead.
+      if (activeProvider === "hubnet" && !confirmedProviderId) {
+        const ambiguousErr = new AppError(
+          "Hubnet did not return a transaction ID; verifying live status",
+          502,
+        );
+        ambiguousErr.isAmbiguous = true;
+        throw ambiguousErr;
+      }
+
       logger.success(`${activeProvider} transaction initiated successfully`, {
         orderId,
-        transactionId: providerTransaction.transactionId,
+        transactionId: confirmedProviderId,
       });
 
-      // Step 4: Update order with actual provider transaction ID
+      // Step 4: Promote to "processing" ONLY after provider confirmed acceptance
       const updatedOrder = await prisma.order.update({
         where: { id: orderId },
         data: {
+          status: "processing",
           providerOrderId:
-            providerTransaction.transactionId ||
-            providerTransaction.batchId ||
-            lockId,
+            confirmedProviderId ||
+            (activeProvider === "hubnet" ? formatHubnetReference(order.id) : lockId),
           providerResponse: JSON.stringify({
             provider: activeProvider,
             transactionId: providerTransaction.transactionId,
@@ -529,7 +543,7 @@ export const initiateDeliveryOrder = async (orderId) => {
               data: {
                 status: "completed",
                 completedAt: new Date(),
-                providerOrderId: liveCheck.trackingId || lockId,
+                providerOrderId: liveCheck.trackingId || hubnetRef,
                 providerResponse: JSON.stringify({
                   provider: "hubnet",
                   resolvedBy: "post_error_status_reconciliation",
@@ -564,7 +578,7 @@ export const initiateDeliveryOrder = async (orderId) => {
               where: { id: orderId },
               data: {
                 status: "processing",
-                providerOrderId: liveCheck.trackingId || lockId,
+                providerOrderId: liveCheck.trackingId || hubnetRef,
                 providerResponse: JSON.stringify({
                   provider: "hubnet",
                   resolvedBy: "post_error_status_reconciliation",
