@@ -220,6 +220,7 @@ export default function AdminPromotionsPage() {
   const [hasPriceChanges, setHasPriceChanges] = useState(false);
   const [quickMode, setQuickMode] = useState("flat"); // "flat" or "percent"
   const [quickValue, setQuickValue] = useState("0.50");
+  const [quickScope, setQuickScope] = useState("network"); // "network" or "all"
 
   // Reward campaign detail state
   const [drawCountInput, setDrawCountInput] = useState("1");
@@ -241,6 +242,22 @@ export default function AdminPromotionsPage() {
     queryKey: ["bundles", { isActive: true }],
     queryFn: () => bundlesApi.getAll({ isActive: true }),
   });
+
+  const {
+    data: smsEligibleRes,
+    isLoading: smsEligibleLoading,
+    refetch: refetchSmsEligible,
+  } = useQuery({
+    queryKey: ["admin", "promotions", "sms-eligible-count"],
+    queryFn: () => promotionsApi.getSmsEligibleCount(),
+    staleTime: 60 * 1000,
+  });
+
+  const eligibleSmsCount =
+    typeof smsEligibleRes?.data?.eligibleCount === "number"
+      ? smsEligibleRes.data.eligibleCount
+      : null;
+  const minOrdersForSms = smsEligibleRes?.data?.minTotalOrders ?? 2;
 
   const {
     data: detailRes,
@@ -637,35 +654,65 @@ export default function AdminPromotionsPage() {
       toast.error("Enter a valid discount value greater than 0.");
       return;
     }
+    if (quickMode === "percent" && val >= 100) {
+      toast.error("Percentage discount must be less than 100%.");
+      return;
+    }
+
+    const targetBundles =
+      quickScope === "all" ? allBundles : activeNetworkBundles;
+
+    if (targetBundles.length === 0) {
+      toast.error("No active bundles available to update.");
+      return;
+    }
 
     const next = { ...editedPrices };
-    for (const bundle of activeNetworkBundles) {
-      const baseAdmin = parseFloat(bundle.adminPrice);
-      const wholesale = parseFloat(bundle.hubnetCost);
-      let discounted;
-      if (quickMode === "percent") {
-        discounted = baseAdmin * (1 - val / 100);
-      } else {
-        discounted = baseAdmin - val;
-      }
+    let belowCostCount = 0;
+
+    for (const bundle of targetBundles) {
+      // Quick cut always deducts from the Normal Admin Price (not wholesale cost)
+      const normalAdminPrice = parseFloat(bundle.adminPrice);
+      const wholesaleCost = parseFloat(bundle.hubnetCost);
+      if (Number.isNaN(normalAdminPrice) || normalAdminPrice <= 0) continue;
+
+      const discounted =
+        quickMode === "percent"
+          ? normalAdminPrice * (1 - val / 100)
+          : normalAdminPrice - val;
+
       // Keep positive and round to 2 decimals; do not silently go below 0.10
       const finalPrice = Math.max(0.1, Number(discounted.toFixed(2)));
       next[bundle.id] = finalPrice.toFixed(2);
-      if (finalPrice < wholesale) {
-        // Admin still sees amber/red margin alert on the row
+
+      const netMarginVsCost = Number((finalPrice - wholesaleCost).toFixed(2));
+      if (netMarginVsCost < 0) {
+        belowCostCount += 1;
       }
     }
 
     setEditedPrices(next);
     setHasPriceChanges(true);
+
+    const cutLabel =
+      quickMode === "percent" ? `${val}%` : `GHS ${val.toFixed(2)}`;
+    const scopeLabel =
+      quickScope === "all"
+        ? "bundles across all networks"
+        : `${getNetworkLabel(activeNetwork)} bundles`;
+    const lossNote =
+      belowCostCount > 0 ? ` (${belowCostCount} below wholesale cost)` : "";
+
     toast.success(
-      `Applied quick promo pricing to ${activeNetworkBundles.length} ${getNetworkLabel(activeNetwork)} bundles. Click Save Promo Prices to apply.`,
+      `Cut ${cutLabel} off Normal Admin Price for ${targetBundles.length} ${scopeLabel}${lossNote}. Click Save Promo Prices to apply.`,
     );
   };
 
   const handleClearNetworkPrices = () => {
+    const targetBundles =
+      quickScope === "all" ? allBundles : activeNetworkBundles;
     const next = { ...editedPrices };
-    for (const bundle of activeNetworkBundles) {
+    for (const bundle of targetBundles) {
       next[bundle.id] = "";
     }
     setEditedPrices(next);
@@ -758,7 +805,9 @@ export default function AdminPromotionsPage() {
                         {selectedPromo.launchSmsSentAt
                           ? `Launch SMS sent (${selectedPromo.launchSmsSentCount ?? 0})`
                           : selectedPromo.sendLaunchSms !== false
-                            ? "Auto SMS on start"
+                            ? eligibleSmsCount !== null
+                              ? `Auto SMS on start (${eligibleSmsCount} eligible)`
+                              : "Auto SMS on start"
                             : "Launch SMS off"}
                       </span>
                     )}
@@ -780,6 +829,9 @@ export default function AdminPromotionsPage() {
                       >
                         <MessageSquare className="w-4 h-4" />
                         Send Launch SMS Now
+                        {eligibleSmsCount !== null
+                          ? ` (${eligibleSmsCount})`
+                          : ""}
                       </Button>
                     )}
                   <Button
@@ -815,6 +867,7 @@ export default function AdminPromotionsPage() {
                     variant="outline"
                     onClick={() => {
                       refetchDetail();
+                      refetchSmsEligible();
                       if (selectedPromo.type !== "PRICE_OVERRIDE") {
                         refetchQualifiers();
                       }
@@ -888,9 +941,20 @@ export default function AdminPromotionsPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       {availableNetworks.map((net) => {
                         const active = activeNetwork === net;
-                        const overriddenInNet = (bundlesByNetwork[net] || []).filter(
+                        const netBundles = bundlesByNetwork[net] || [];
+                        const overriddenInNet = netBundles.filter(
                           (b) => getBundlePromoInputValue(b.id) !== "",
                         ).length;
+                        const belowCostInNet = netBundles.filter((b) => {
+                          const v = getBundlePromoInputValue(b.id);
+                          if (v === "") return false;
+                          const num = parseFloat(v);
+                          if (Number.isNaN(num)) return false;
+                          return (
+                            Number((num - parseFloat(b.hubnetCost)).toFixed(2)) <
+                            0
+                          );
+                        }).length;
                         return (
                           <button
                             key={net}
@@ -911,16 +975,26 @@ export default function AdminPromotionsPage() {
                               {getNetworkLabel(net)}
                             </span>
                             <span className="font-mono text-[11px] text-[#686E7E]">
-                              {overriddenInNet}/{bundlesByNetwork[net]?.length || 0}
+                              {overriddenInNet}/{netBundles.length}
                             </span>
+                            {belowCostInNet > 0 && (
+                              <span
+                                title={`${belowCostInNet} bundle(s) below wholesale cost`}
+                                className="font-mono text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-[#FEF2F2] text-[#DC2626]"
+                              >
+                                {belowCostInNet} loss
+                              </span>
+                            )}
                           </button>
                         );
                       })}
                     </div>
 
                     <div className="flex items-center gap-2.5 flex-wrap">
-                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[14px] bg-white lusion-shadow">
-                        <span className="text-xs text-[#686E7E]">Quick cut:</span>
+                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[14px] bg-white lusion-shadow flex-wrap">
+                        <span className="text-xs text-[#686E7E]">
+                          Quick cut (off Admin Price):
+                        </span>
                         <select
                           value={quickMode}
                           onChange={(e) => setQuickMode(e.target.value)}
@@ -931,12 +1005,21 @@ export default function AdminPromotionsPage() {
                         </select>
                         <input
                           type="number"
-                          step="0.10"
+                          step={quickMode === "percent" ? "1" : "0.10"}
                           min="0"
+                          max={quickMode === "percent" ? "99" : undefined}
                           value={quickValue}
                           onChange={(e) => setQuickValue(e.target.value)}
                           className="w-16 bg-[#F0F1FA] rounded-[8px] px-2 py-1 font-mono text-xs text-black text-right focus:outline-none"
                         />
+                        <select
+                          value={quickScope}
+                          onChange={(e) => setQuickScope(e.target.value)}
+                          className="bg-[#F0F1FA] rounded-[8px] px-2 py-1 text-xs font-mono text-black focus:outline-none"
+                        >
+                          <option value="network">This network</option>
+                          <option value="all">All networks</option>
+                        </select>
                         <button
                           type="button"
                           onClick={handleApplyQuickDiscount}
@@ -982,7 +1065,7 @@ export default function AdminPromotionsPage() {
                               <th className="text-right">Wholesale Cost</th>
                               <th className="text-right">Normal Admin Price</th>
                               <th className="text-center">Promo Price (GHS)</th>
-                              <th className="text-right">Net Margin</th>
+                              <th className="text-right">Net Margin (vs Cost)</th>
                               <th className="text-center">Status</th>
                             </tr>
                           </thead>
@@ -997,9 +1080,16 @@ export default function AdminPromotionsPage() {
                               const adminPrice = parseFloat(bundle.adminPrice);
                               const margin =
                                 promoNum !== null && !Number.isNaN(promoNum)
-                                  ? promoNum - wholesale
+                                  ? Number((promoNum - wholesale).toFixed(2))
                                   : null;
                               const isLoss = margin !== null && margin < 0;
+                              const isBreakEven =
+                                margin !== null && margin === 0;
+                              const isAboveNormal =
+                                promoNum !== null &&
+                                !Number.isNaN(promoNum) &&
+                                !Number.isNaN(adminPrice) &&
+                                promoNum > adminPrice;
 
                               return (
                                 <tr key={bundle.id}>
@@ -1038,9 +1128,11 @@ export default function AdminPromotionsPage() {
                                         className={`w-28 px-3 py-1.5 rounded-[10px] font-mono text-sm text-right border transition-colors focus:outline-none ${
                                           isLoss
                                             ? "bg-[#FEF2F2] border-[#DC2626] text-[#DC2626]"
-                                            : hasPromo
-                                              ? "bg-[#F0F1FA] border-black text-black"
-                                              : "bg-white border-[#E4E6EF] text-black"
+                                            : isBreakEven
+                                              ? "bg-[#FFFBEB] border-[#D97706] text-[#B45309]"
+                                              : hasPromo
+                                                ? "bg-[#F0F1FA] border-black text-black"
+                                                : "bg-white border-[#E4E6EF] text-black"
                                         }`}
                                       />
                                     </div>
@@ -1053,19 +1145,27 @@ export default function AdminPromotionsPage() {
                                         className={
                                           isLoss
                                             ? "text-[#DC2626] font-semibold"
-                                            : margin === 0
+                                            : isBreakEven
                                               ? "text-[#D97706] font-medium"
                                               : "text-[#059669] font-medium"
                                         }
                                       >
-                                        {margin >= 0 ? "+" : ""}
-                                        {formatCurrency(margin)}
+                                        {margin < 0
+                                          ? "-"
+                                          : margin > 0
+                                            ? "+"
+                                            : ""}
+                                        {formatCurrency(Math.abs(margin))}
                                       </span>
                                     )}
                                   </td>
                                   <td className="text-center">
                                     {isLoss ? (
                                       <Badge variant="danger">Below cost</Badge>
+                                    ) : isBreakEven ? (
+                                      <Badge variant="warning">Break-even</Badge>
+                                    ) : isAboveNormal ? (
+                                      <Badge variant="warning">Above normal</Badge>
                                     ) : hasPromo ? (
                                       <Badge variant="success">Promo active</Badge>
                                     ) : (
@@ -1923,27 +2023,44 @@ export default function AdminPromotionsPage() {
           {/* Auto Launch SMS Toggle + Preview (Customer-facing promos only) */}
           {(isPriceOverride || formState.targetAudience === "customer") && (
             <div className="p-4 rounded-[14px] bg-[#F8F9FD] border border-[#E4E6EF] space-y-2.5">
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formState.sendLaunchSms}
-                  onChange={(e) =>
-                    setFormState((p) => ({
-                      ...p,
-                      sendLaunchSms: e.target.checked,
-                    }))
-                  }
-                  className="w-4 h-4 mt-0.5 accent-black rounded"
-                />
-                <div className="text-xs">
-                  <span className="font-medium text-black block">
-                    Auto-send launch SMS when this promotion starts
-                  </span>
-                  <span className="text-[#686E7E]">
-                    Sent automatically once the start time is reached to repeat customers with 2+ total orders, including the link of the agent or sub-agent they last bought from.
-                  </span>
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <label className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-[220px]">
+                  <input
+                    type="checkbox"
+                    checked={formState.sendLaunchSms}
+                    onChange={(e) =>
+                      setFormState((p) => ({
+                        ...p,
+                        sendLaunchSms: e.target.checked,
+                      }))
+                    }
+                    className="w-4 h-4 mt-0.5 accent-black rounded"
+                  />
+                  <div className="text-xs">
+                    <span className="font-medium text-black block">
+                      Auto-send launch SMS when this promotion starts
+                    </span>
+                    <span className="text-[#686E7E]">
+                      Sent automatically once the start time is reached to repeat customers with {minOrdersForSms}+ total orders, including the link of the agent or sub-agent they last bought from.
+                    </span>
+                  </div>
+                </label>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#E4E6EF] font-mono text-[11px] text-black shrink-0">
+                  <Users className="w-3.5 h-3.5 text-[#686E7E]" />
+                  {smsEligibleLoading ? (
+                    <span className="text-[#686E7E]">Counting...</span>
+                  ) : eligibleSmsCount !== null ? (
+                    <span>
+                      <strong className="font-semibold tabular-nums">
+                        {eligibleSmsCount}
+                      </strong>{" "}
+                      eligible {eligibleSmsCount === 1 ? "customer" : "customers"}
+                    </span>
+                  ) : (
+                    <span className="text-[#686E7E]">Count unavailable</span>
+                  )}
                 </div>
-              </label>
+              </div>
               {formState.sendLaunchSms && (
                 <div className="bg-white border border-[#E4E6EF] rounded-[10px] p-3 space-y-1">
                   <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.06em] text-[#686E7E]">
@@ -2019,7 +2136,10 @@ export default function AdminPromotionsPage() {
         <div className="flex items-center gap-2.5 flex-wrap">
           <Button
             variant="outline"
-            onClick={() => refetchPromos()}
+            onClick={() => {
+              refetchPromos();
+              refetchSmsEligible();
+            }}
             disabled={promosFetching}
           >
             <RefreshCw
