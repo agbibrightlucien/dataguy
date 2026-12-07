@@ -257,6 +257,10 @@ export default function AdminPromotionsPage() {
     typeof smsEligibleRes?.data?.eligibleCount === "number"
       ? smsEligibleRes.data.eligibleCount
       : null;
+  const pushDevicesCount =
+    typeof smsEligibleRes?.data?.pushDevicesCount === "number"
+      ? smsEligibleRes.data.pushDevicesCount
+      : null;
   const minOrdersForSms = smsEligibleRes?.data?.minTotalOrders ?? 2;
 
   const {
@@ -803,12 +807,13 @@ export default function AdminPromotionsPage() {
                       <span className="inline-flex items-center gap-1 font-mono text-[11px] px-2 py-0.5 rounded-full bg-[#F0F1FA] text-black">
                         <MessageSquare className="w-3 h-3" />
                         {selectedPromo.launchSmsSentAt
-                          ? `Launch SMS sent (${selectedPromo.launchSmsSentCount ?? 0})`
+                          ? `Launch alerts sent (${selectedPromo.launchSmsSentCount ?? 0} SMS + push)`
                           : selectedPromo.sendLaunchSms !== false
-                            ? eligibleSmsCount !== null
-                              ? `Auto SMS on start (${eligibleSmsCount} eligible)`
-                              : "Auto SMS on start"
-                            : "Launch SMS off"}
+                            ? eligibleSmsCount !== null ||
+                              pushDevicesCount !== null
+                              ? `Auto SMS + Push on start (${eligibleSmsCount ?? 0} SMS, ${pushDevicesCount ?? 0} devices)`
+                              : "Auto SMS + Push on start"
+                            : "Launch alerts off"}
                       </span>
                     )}
                   </p>
@@ -828,9 +833,9 @@ export default function AdminPromotionsPage() {
                         isLoading={sendLaunchSmsMutation.isPending}
                       >
                         <MessageSquare className="w-4 h-4" />
-                        Send Launch SMS Now
-                        {eligibleSmsCount !== null
-                          ? ` (${eligibleSmsCount})`
+                        Send Launch SMS + Push
+                        {eligibleSmsCount !== null || pushDevicesCount !== null
+                          ? ` (${eligibleSmsCount ?? 0} SMS, ${pushDevicesCount ?? 0} devices)`
                           : ""}
                       </Button>
                     )}
@@ -2020,7 +2025,7 @@ export default function AdminPromotionsPage() {
             </div>
           )}
 
-          {/* Auto Launch SMS Toggle + Preview (Customer-facing promos only) */}
+          {/* Auto Launch SMS + Push Toggle + Preview (Customer-facing promos only) */}
           {(isPriceOverride || formState.targetAudience === "customer") && (
             <div className="p-4 rounded-[14px] bg-[#F8F9FD] border border-[#E4E6EF] space-y-2.5">
               <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -2038,27 +2043,44 @@ export default function AdminPromotionsPage() {
                   />
                   <div className="text-xs">
                     <span className="font-medium text-black block">
-                      Auto-send launch SMS when this promotion starts
+                      Auto-send launch SMS and push notifications when this promotion starts
                     </span>
                     <span className="text-[#686E7E]">
-                      Sent automatically once the start time is reached to repeat customers with {minOrdersForSms}+ total orders, including the link of the agent or sub-agent they last bought from.
+                      Once the start time is reached, sends SMS to repeat customers with {minOrdersForSms}+ total orders (with their last agent or sub-agent link) and sends web push notifications to all subscribed devices.
                     </span>
                   </div>
                 </label>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#E4E6EF] font-mono text-[11px] text-black shrink-0">
-                  <Users className="w-3.5 h-3.5 text-[#686E7E]" />
-                  {smsEligibleLoading ? (
-                    <span className="text-[#686E7E]">Counting...</span>
-                  ) : eligibleSmsCount !== null ? (
-                    <span>
-                      <strong className="font-semibold tabular-nums">
-                        {eligibleSmsCount}
-                      </strong>{" "}
-                      eligible {eligibleSmsCount === 1 ? "customer" : "customers"}
-                    </span>
-                  ) : (
-                    <span className="text-[#686E7E]">Count unavailable</span>
-                  )}
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#E4E6EF] font-mono text-[11px] text-black">
+                    <Users className="w-3.5 h-3.5 text-[#686E7E]" />
+                    {smsEligibleLoading ? (
+                      <span className="text-[#686E7E]">Counting...</span>
+                    ) : eligibleSmsCount !== null ? (
+                      <span>
+                        <strong className="font-semibold tabular-nums">
+                          {eligibleSmsCount}
+                        </strong>{" "}
+                        SMS {eligibleSmsCount === 1 ? "customer" : "customers"}
+                      </span>
+                    ) : (
+                      <span className="text-[#686E7E]">SMS count unavailable</span>
+                    )}
+                  </div>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-[#E4E6EF] font-mono text-[11px] text-black">
+                    <Bell className="w-3.5 h-3.5 text-[#686E7E]" />
+                    {smsEligibleLoading ? (
+                      <span className="text-[#686E7E]">Counting...</span>
+                    ) : pushDevicesCount !== null ? (
+                      <span>
+                        <strong className="font-semibold tabular-nums">
+                          {pushDevicesCount}
+                        </strong>{" "}
+                        push {pushDevicesCount === 1 ? "device" : "devices"}
+                      </span>
+                    ) : (
+                      <span className="text-[#686E7E]">Push count unavailable</span>
+                    )}
+                  </div>
                 </div>
               </div>
               {formState.sendLaunchSms && (
