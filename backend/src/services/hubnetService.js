@@ -190,9 +190,10 @@ export const normalizeHubnetDeliveryStatus = (rawStatus) => {
 };
 
 /**
- * Determine whether a Hubnet JSON payload explicitly indicates failure
+ * Determine whether a Hubnet JSON payload explicitly indicates an API-level failure.
+ * Kept distinct from transaction delivery_status="failed" inside status-check payloads.
  */
-const isHubnetFailurePayload = (data) => {
+export const isHubnetFailurePayload = (data) => {
   if (!data || typeof data !== "object") {
     return true;
   }
@@ -205,18 +206,243 @@ const isHubnetFailurePayload = (data) => {
     return true;
   }
 
+  const envelopeStatusCode = Number(data.status_code ?? data.statusCode);
+  if (Number.isFinite(envelopeStatusCode) && envelopeStatusCode >= 400) {
+    return true;
+  }
+
+  if (data.code === "1001" || data.code === "1002") {
+    return true;
+  }
+
+  if (data.error && typeof data.error !== "boolean") {
+    return true;
+  }
+
+  if (Array.isArray(data.errors) && data.errors.length > 0) {
+    return true;
+  }
+
   if (typeof data.status === "string") {
-    const s = data.status.trim().toLowerCase();
-    if (s === "failed" || s === "error" || s === "unsuccessful") {
+    if (normalizeHubnetDeliveryStatus(data.status) === "failed") {
       return true;
     }
   }
 
-  if (data.data && typeof data.data === "object" && data.data.status === false) {
+  if (
+    data.data &&
+    typeof data.data === "object" &&
+    (data.data.status === false || data.data.success === false)
+  ) {
     return true;
   }
 
   return false;
+};
+
+/**
+ * Determine whether a Hubnet status-check response indicates the transaction
+ * does not exist on Hubnet (HTTP 404 or a JSON "not found" error body).
+ */
+export const isHubnetNotFoundResponse = (httpStatus, data) => {
+  if (httpStatus === 404) {
+    return true;
+  }
+
+  const bodyStatusCode = Number(
+    data?.status_code ?? data?.statusCode ?? data?.data?.status_code,
+  );
+  if (bodyStatusCode === 404) {
+    return true;
+  }
+
+  const rawMsg = String(
+    data?.message || data?.reason || data?.data?.message || "",
+  )
+    .trim()
+    .toLowerCase();
+
+  if (!rawMsg) {
+    return false;
+  }
+
+  const hasNotFoundPhrase =
+    rawMsg.includes("not found") ||
+    rawMsg.includes("does not exist") ||
+    rawMsg.includes("no transaction") ||
+    rawMsg.includes("no record") ||
+    rawMsg.includes("unknown reference");
+
+  if (hasNotFoundPhrase && (httpStatus >= 400 || isHubnetFailurePayload(data))) {
+    return true;
+  }
+
+  return false;
+};
+
+const PURCHASE_REJECTION_PHRASES = [
+  "insufficient",
+  "low balance",
+  "not enough balance",
+  "wallet balance",
+  "invalid phone",
+  "invalid number",
+  "invalid volume",
+  "invalid network",
+  "unauthorized",
+  "unauthenticated",
+  "service unavailable",
+  "disabled",
+];
+
+/**
+ * Strictly validate whether a Hubnet purchase response proves Hubnet accepted
+ * the transaction. Prevents silent HTTP 200 rejections or empty payloads from
+ * marking local orders as "processing".
+ */
+export const validateHubnetPurchaseAcceptance = (httpStatus, data) => {
+  if (httpStatus < 200 || httpStatus >= 300 || isHubnetFailurePayload(data)) {
+    return {
+      accepted: false,
+      isAmbiguous: httpStatus >= 500,
+      reason:
+        data?.message ||
+        data?.reason ||
+        data?.data?.message ||
+        "Failed to initiate Hubnet transaction",
+    };
+  }
+
+  const nested =
+    data.data && typeof data.data === "object" ? data.data : null;
+
+  const nestedStatusCode = Number(nested?.status_code ?? nested?.statusCode);
+  if (Number.isFinite(nestedStatusCode) && nestedStatusCode >= 400) {
+    return {
+      accepted: false,
+      isAmbiguous: nestedStatusCode >= 500,
+      reason:
+        nested?.message ||
+        data?.message ||
+        `Hubnet rejected transaction (status ${nestedStatusCode})`,
+    };
+  }
+
+  if (
+    typeof nested?.status === "string" &&
+    normalizeHubnetDeliveryStatus(nested.status) === "failed"
+  ) {
+    return {
+      accepted: false,
+      isAmbiguous: false,
+      reason:
+        nested?.message ||
+        data?.message ||
+        data?.reason ||
+        `Hubnet returned failed status (${nested.status})`,
+    };
+  }
+
+  if (
+    typeof nested?.delivery_status === "string" &&
+    normalizeHubnetDeliveryStatus(nested.delivery_status) === "failed"
+  ) {
+    return {
+      accepted: false,
+      isAmbiguous: false,
+      reason:
+        nested?.message ||
+        data?.message ||
+        `Hubnet delivery failed (${nested.delivery_status})`,
+    };
+  }
+
+  const transactionId =
+    data.transaction_id ||
+    data.batch_id ||
+    data.tracking_id ||
+    nested?.transaction_id ||
+    nested?.batch_id ||
+    nested?.tracking_id ||
+    null;
+
+  const paymentId = data.payment_id || nested?.payment_id || null;
+
+  const combinedMsg = String(
+    data.reason || data.message || nested?.message || "",
+  )
+    .trim()
+    .toLowerCase();
+
+  if (
+    !transactionId &&
+    !paymentId &&
+    combinedMsg &&
+    PURCHASE_REJECTION_PHRASES.some((phrase) => combinedMsg.includes(phrase))
+  ) {
+    return {
+      accepted: false,
+      isAmbiguous: false,
+      reason:
+        data.message ||
+        data.reason ||
+        nested?.message ||
+        "Hubnet rejected the transaction",
+    };
+  }
+
+  const rawCode = data.code ?? nested?.code ?? null;
+  const normalizedCode =
+    rawCode !== null && rawCode !== undefined ? String(rawCode).trim() : null;
+  const knownSuccessCodes = new Set(["0", "00", "000", "0000", "200", "201"]);
+  if (
+    normalizedCode &&
+    !knownSuccessCodes.has(normalizedCode) &&
+    !transactionId &&
+    !paymentId
+  ) {
+    return {
+      accepted: false,
+      isAmbiguous: false,
+      reason:
+        data.message ||
+        data.reason ||
+        nested?.message ||
+        `Hubnet rejected transaction with code ${normalizedCode}`,
+    };
+  }
+
+  const statusStr = String(data.status ?? "").trim().toLowerCase();
+  const nestedStatusStr = String(nested?.status ?? "").trim().toLowerCase();
+  const hasExplicitSuccess =
+    data.status === true ||
+    data.success === true ||
+    statusStr === "success" ||
+    statusStr === "ok" ||
+    nested?.status === true ||
+    nested?.success === true ||
+    nestedStatusStr === "success" ||
+    nestedStatusStr === "ok" ||
+    normalizedCode === "0000" ||
+    data.event === "charge.success";
+
+  if (!transactionId && !paymentId && !hasExplicitSuccess) {
+    return {
+      accepted: false,
+      isAmbiguous: true,
+      reason:
+        data.message ||
+        data.reason ||
+        "Hubnet response did not confirm transaction acceptance (missing transaction ID and success status)",
+    };
+  }
+
+  return {
+    accepted: true,
+    transactionId,
+    paymentId,
+    hasExplicitSuccess,
+  };
 };
 
 /**
@@ -505,36 +731,43 @@ export const initiateDataTransaction = async (transactionData) => {
       rawResponse: JSON.stringify(data),
     });
 
-    if (!response.ok || isHubnetFailurePayload(data)) {
-      logger.error("Hubnet transaction failed", {
+    const acceptance = validateHubnetPurchaseAcceptance(response.status, data);
+
+    if (!acceptance.accepted) {
+      logger.error("Hubnet transaction failed or unconfirmed", {
         httpStatus: response.status,
         code: data?.code || data?.status_code,
         message: data?.message,
-        reason: data?.reason,
+        reason: acceptance.reason,
+        isAmbiguous: acceptance.isAmbiguous,
       });
 
-      throw buildHubnetApiError(
+      const apiErr = buildHubnetApiError(
         response.status,
         data,
-        "Failed to initiate Hubnet transaction",
+        acceptance.reason,
       );
+      if (acceptance.isAmbiguous) {
+        apiErr.isAmbiguous = true;
+      }
+      throw apiErr;
     }
 
-    const transactionId =
-      data.transaction_id || data.batch_id || data.data?.transaction_id || null;
+    const transactionId = acceptance.transactionId;
+    const paymentId = acceptance.paymentId;
 
     logger.success("Hubnet transaction initiated", {
       transactionId,
       batchId: data.batch_id || null,
-      paymentId: data.payment_id || null,
+      paymentId,
       reference: data.reference || data.batch_id || formattedReference,
     });
 
     return {
       success: true,
       transactionId,
-      batchId: data.batch_id || null,
-      paymentId: data.payment_id || null,
+      batchId: data.batch_id || data.data?.batch_id || null,
+      paymentId,
       reference: data.reference || data.batch_id || formattedReference,
       sentReference: formattedReference,
       status: data.data?.status ?? data.status,
@@ -576,7 +809,7 @@ export const getTransactionStatus = async (reference) => {
       { method: "GET" },
     );
 
-    if (response.status === 404) {
+    if (isHubnetNotFoundResponse(response.status, data)) {
       return {
         success: false,
         notFound: true,
