@@ -21,6 +21,9 @@ import {
   Badge,
   Reveal,
   CarrierLogo,
+  SectionSpine,
+  MaskedHeading,
+  BarcodeGraphic,
 } from "../../components/ui";
 import { useTrackOrder, useTrackOrdersByPhone } from "../../hooks";
 import { paymentsApi } from "../../api";
@@ -37,7 +40,7 @@ const phoneSchema = z.object({
     .min(1, "Phone number is required")
     .regex(
       /^0[2-9]\d{8}$/,
-      "Enter a valid Ghana phone number (e.g., 0241234567)"
+      "Enter a valid Ghana phone number (e.g., 0241234567)",
     ),
 });
 
@@ -58,17 +61,17 @@ export default function OrderTrackingPage() {
   const initialQParam = searchParams.get("q");
   const initialCleanedQ = initialQParam ? initialQParam.replace(/\s+/g, "") : "";
   const initialIsPhoneQ = Boolean(
-    initialCleanedQ && /^0[2-9]\d{8}$/.test(initialCleanedQ)
+    initialCleanedQ && /^0[2-9]\d{8}$/.test(initialCleanedQ),
   );
 
   const [searchType, setSearchType] = useState(() =>
-    initialPhoneParam || initialIsPhoneQ || !initialQParam ? "phone" : "orderId"
+    initialPhoneParam || initialIsPhoneQ || !initialQParam ? "phone" : "orderId",
   );
   const [searchQuery, setSearchQuery] = useState(() =>
-    !initialPhoneParam && initialQParam && !initialIsPhoneQ ? initialQParam : ""
+    !initialPhoneParam && initialQParam && !initialIsPhoneQ ? initialQParam : "",
   );
   const [searchPhone, setSearchPhone] = useState(() =>
-    initialPhoneParam || (initialIsPhoneQ ? initialCleanedQ : "")
+    initialPhoneParam || (initialIsPhoneQ ? initialCleanedQ : ""),
   );
 
   const orderIdForm = useForm({
@@ -130,12 +133,15 @@ export default function OrderTrackingPage() {
 
   return (
     <div className="min-h-screen bg-[#F0F1FA] text-black">
-      <header className="max-w-4xl mx-auto px-5 sm:px-8 py-6 flex items-center justify-between">
+      <header className="max-w-5xl mx-auto px-5 sm:px-8 py-6 flex items-center justify-between">
         <Link
           to="/"
-          className="font-display text-lg font-medium tracking-[0.09em] text-black"
+          className="inline-flex items-baseline gap-1 font-display text-lg font-semibold tracking-[-0.02em] text-black"
         >
-          DATAGUY
+          <span>DataGuy</span>
+          <span className="font-mono text-[9px] uppercase tracking-[0.08em] opacity-60">
+            GH
+          </span>
         </Link>
         <button
           type="button"
@@ -150,15 +156,17 @@ export default function OrderTrackingPage() {
         </button>
       </header>
 
-      <main className="max-w-4xl mx-auto px-5 sm:px-8 pb-16 pt-4">
-        <div className="mb-8 animate-fade-in-up">
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[#686E7E] mb-2">
-            Track your order
+      <main className="max-w-5xl mx-auto px-5 sm:px-8 pb-16 pt-4 page-enter">
+        <SectionSpine label="TRACK ORDER" className="mb-10">
+          <MaskedHeading
+            as="h1"
+            lines={["Check delivery", "status anytime."]}
+            className="font-display text-4xl sm:text-5xl font-normal tracking-[-0.03em] text-black leading-[1.02]"
+          />
+          <p className="text-sm text-[#686E7E] mt-3 max-w-md">
+            Look up any DataGuy order by recipient phone number or order ID for live network dispatch status.
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-normal text-black leading-tight">
-            Check delivery status anytime.
-          </h1>
-        </div>
+        </SectionSpine>
 
         {/* Toggle Pills */}
         <div className="inline-flex bg-white p-1.5 rounded-full lusion-shadow mb-5 animate-fade-in-up animation-delay-150">
@@ -262,7 +270,7 @@ export default function OrderTrackingPage() {
           (orderError?.status === 404 ||
             phoneError?.status === 404 ||
             (!orderError && !phoneError)) && (
-            <Card className="p-10 text-center">
+            <Card className="p-10 text-center animate-card-pop">
               <div className="w-12 h-12 rounded-full bg-[#F0F1FA] flex items-center justify-center mx-auto mb-4">
                 <Package className="w-6 h-6 text-[#686E7E]" />
               </div>
@@ -301,7 +309,7 @@ export default function OrderTrackingPage() {
         )}
 
         {orders.length > 0 && !isLoading && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <p className="font-mono text-xs uppercase tracking-[0.06em] text-[#686E7E]">
               Found {orders.length} order{orders.length > 1 ? "s" : ""}
             </p>
@@ -331,7 +339,7 @@ function OrderReceiptCard({ order, onCopy, onRefetch }) {
       num: "02",
       label: "Payment verified",
       done: ["payment_confirmed", "processing", "completed"].includes(
-        order.status
+        order.status,
       ),
     },
     {
@@ -350,7 +358,7 @@ function OrderReceiptCard({ order, onCopy, onRefetch }) {
     setIsVerifying(true);
     try {
       const response = await paymentsApi.forceVerify(
-        order.id || order.orderId
+        order.id || order.orderId,
       );
       const data = response.data;
       if (
@@ -379,64 +387,85 @@ function OrderReceiptCard({ order, onCopy, onRefetch }) {
   };
 
   return (
-    <Card className="p-6 sm:p-7 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="receipt-spec rounded-[18px] p-6 sm:p-8 space-y-6 shadow-[0_12px_28px_rgba(0,0,0,0.05)] card-hover-lift">
+      {/* Bold Receipt Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 receipt-thick-rule">
         <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#686E7E] mb-1">
+            (ORDER RECEIPT)
+          </p>
           <button
             type="button"
             onClick={() => onCopy(order.id || order.orderId || "")}
-            className="inline-flex items-center gap-2 font-mono text-sm font-medium text-black hover:text-[#1A2FFB] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 font-condensed text-2xl sm:text-3xl uppercase tracking-[0.02em] text-black hover:text-[#1A2FFB] transition-colors cursor-pointer"
           >
-            <span>Order {(order.id || order.orderId || "").slice(0, 14)}</span>
-            <Copy className="w-3.5 h-3.5 text-[#686E7E]" />
+            <span>
+              {order.bundle?.network || "DATA"} · {order.bundle?.volume || "BUNDLE"}
+            </span>
+            <Copy className="w-4 h-4 text-[#686E7E]" />
           </button>
-          <p className="text-xs text-[#686E7E] mt-1">
-            Placed {formatDate(order.createdAt)} for{" "}
-            <span className="font-mono text-black">{order.customerPhone}</span>
-          </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <CarrierLogo network={order.bundle?.network} showLabel={false} size="sm" />
           <Badge variant={badgeMeta.variant}>{badgeMeta.label}</Badge>
         </div>
       </div>
 
-      {/* Bundle Spec Row */}
-      <div className="flex items-center justify-between gap-4 py-4 border-y border-[#E4E6EF]">
-        <div className="flex items-center gap-3.5">
-          <CarrierLogo network={order.bundle?.network} showLabel={false} />
-          <div>
-            <p className="font-medium text-black">{order.bundle?.volume}</p>
-            <p className="text-xs text-[#686E7E]">
-              {order.bundle?.validity || "Non-expiry"}
-            </p>
-          </div>
+      {/* Thermal Spec Table */}
+      <div className="divide-y divide-black/20 font-mono text-xs">
+        <div className="py-2.5 flex justify-between gap-4">
+          <span className="text-[#686E7E] uppercase">ORDER ID</span>
+          <span className="text-black font-medium text-right">
+            {(order.id || order.orderId || "").slice(0, 18)}
+          </span>
         </div>
-        <p className="font-mono text-base font-medium text-black tabular-nums">
-          {formatCurrency(order.pricePaid)}
-        </p>
+        <div className="py-2.5 flex justify-between gap-4">
+          <span className="text-[#686E7E] uppercase">RECIPIENT</span>
+          <span className="text-black font-medium text-right">
+            {order.customerPhone}
+          </span>
+        </div>
+        <div className="py-2.5 flex justify-between gap-4">
+          <span className="text-[#686E7E] uppercase">PLACED</span>
+          <span className="text-black text-right">
+            {formatDate(order.createdAt)}
+          </span>
+        </div>
+        <div className="py-3 flex justify-between gap-4 receipt-mid-rule">
+          <span className="text-[#686E7E] uppercase">AMOUNT PAID</span>
+          <span className="text-base font-semibold text-black tabular-nums">
+            {formatCurrency(order.pricePaid)}
+          </span>
+        </div>
       </div>
 
-      {/* 4-Step Progress Grid */}
+      {/* 4-Segment Horizontal Progress Rail */}
       {order.status !== "failed" && order.status !== "cancelled" && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
           {steps.map((st) => (
-            <div
-              key={st.num}
-              className={`rounded-[14px] p-3.5 ${
-                st.done ? "bg-[#F0F1FA]" : "bg-[#F8F9FD] opacity-55"
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-mono text-[11px] font-medium text-black">
+            <div key={st.num} className="space-y-2">
+              <div
+                className={`h-[3px] rounded-full transition-colors duration-500 ${
+                  st.done ? "bg-black" : "bg-[#E4E6EF]"
+                }`}
+              />
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#686E7E]">
                   {st.num}
                 </span>
                 <span
-                  className={`w-2 h-2 rounded-full ${
-                    st.done ? "bg-black" : "bg-[#D1D4E0]"
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    st.done ? "bg-[#1A2FFB]" : "bg-[#D1D4E0]"
                   }`}
                 />
               </div>
-              <p className="text-xs font-medium text-black">{st.label}</p>
+              <p
+                className={`text-xs font-medium ${
+                  st.done ? "text-black" : "text-[#9BA0AE]"
+                }`}
+              >
+                {st.label}
+              </p>
             </div>
           ))}
         </div>
@@ -469,6 +498,15 @@ function OrderReceiptCard({ order, onCopy, onRefetch }) {
           Delivery failed. Contact support with your order ID for help or a refund.
         </p>
       )}
-    </Card>
+
+      <div className="pt-3 border-t border-black/15 flex items-center justify-between gap-4 flex-wrap">
+        <BarcodeGraphic
+          code={`DG-${(order.id || order.orderId || "ORDER").slice(0, 12).toUpperCase()}`}
+        />
+        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
+          {order.bundle?.validity || "NON-EXPIRY"} · DIRECT DISPATCH
+        </span>
+      </div>
+    </div>
   );
 }

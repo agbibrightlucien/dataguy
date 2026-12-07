@@ -8,6 +8,7 @@ import {
   Reveal,
   LusionPill,
   CarrierLogo,
+  MaskedHeading,
 } from "../../components/ui";
 import { useCountUp } from "../../hooks";
 import { adminApi } from "../../api";
@@ -59,16 +60,24 @@ export default function AdminDashboardPage() {
   return (
     <div className="space-y-7">
       {/* Header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
-            Platform overview
-          </h1>
+          <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#686E7E] mb-1.5">
+            (ADMIN CONSOLE)
+          </p>
+          <MaskedHeading
+            as="h1"
+            lines={["Platform overview"]}
+            className="font-display text-3xl sm:text-[38px] font-normal text-black leading-tight tracking-[-0.03em]"
+          />
           <p className="text-sm text-[#686E7E] mt-1">
             Live summary of revenue, fulfillment health, and pending payouts.
           </p>
         </div>
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <LusionPill to="/admin/promotions" variant="soft" className="py-2.5 px-5">
+            Promotions
+          </LusionPill>
           <LusionPill to="/admin/withdrawals" variant="white" className="py-2.5 px-5">
             Review Payouts
           </LusionPill>
@@ -80,10 +89,13 @@ export default function AdminDashboardPage() {
 
       {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <Reveal as={Card} className="p-5 space-y-2.5">
-          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
-            Revenue (This Month)
-          </p>
+        <Reveal as={Card} className="p-5 space-y-2.5 card-hover-lift">
+          <div className="flex items-center justify-between">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
+              Revenue (This Month)
+            </p>
+            <span className="font-mono text-[10px] text-[#9BA0AE]">(01)</span>
+          </div>
           <p className="font-display text-3xl font-normal text-black leading-none">
             <StatValue
               value={stats.thisMonthRevenue}
@@ -96,10 +108,13 @@ export default function AdminDashboardPage() {
           </p>
         </Reveal>
 
-        <Reveal as={Card} delay={60} className="p-5 space-y-2.5">
-          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
-            Platform Profit (Month)
-          </p>
+        <Reveal as={Card} delay={60} className="p-5 space-y-2.5 card-hover-lift">
+          <div className="flex items-center justify-between">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
+              Platform Profit (Month)
+            </p>
+            <span className="font-mono text-[10px] text-[#9BA0AE]">(02)</span>
+          </div>
           <p className="font-display text-3xl font-normal text-black leading-none">
             <StatValue
               value={stats.thisMonthProfit}
@@ -112,10 +127,13 @@ export default function AdminDashboardPage() {
           </p>
         </Reveal>
 
-        <Reveal as={Card} delay={120} className="p-5 space-y-2.5">
-          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
-            Total Orders
-          </p>
+        <Reveal as={Card} delay={120} className="p-5 space-y-2.5 card-hover-lift">
+          <div className="flex items-center justify-between">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
+              Total Orders
+            </p>
+            <span className="font-mono text-[10px] text-[#9BA0AE]">(03)</span>
+          </div>
           <p className="font-display text-3xl font-normal text-black leading-none">
             <StatValue value={stats.totalOrders} isLoading={statsLoading} />
           </p>
@@ -125,10 +143,13 @@ export default function AdminDashboardPage() {
           </p>
         </Reveal>
 
-        <Reveal as={Card} delay={180} className="p-5 space-y-2.5">
-          <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
-            Pending Withdrawals
-          </p>
+        <Reveal as={Card} delay={180} className="p-5 space-y-2.5 card-hover-lift">
+          <div className="flex items-center justify-between">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[#686E7E]">
+              Pending Withdrawals
+            </p>
+            <span className="font-mono text-[10px] text-[#9BA0AE]">(04)</span>
+          </div>
           <p className="font-display text-3xl font-normal text-black leading-none">
             <StatValue
               value={stats.pendingWithdrawals}

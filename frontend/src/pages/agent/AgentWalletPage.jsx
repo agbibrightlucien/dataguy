@@ -8,6 +8,8 @@ import {
   EmptyState,
   Reveal,
   LusionPill,
+  MaskedHeading,
+  BarcodeGraphic,
 } from "../../components/ui";
 import { useNavigate } from "react-router-dom";
 import { walletApi } from "../../api";
@@ -73,11 +75,16 @@ export default function AgentWalletPage() {
   return (
     <div className="space-y-7">
       {/* Header */}
-      <div className="animate-fade-in-up flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl sm:text-[36px] font-normal text-black leading-tight">
-            Wallet
-          </h1>
+          <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#686E7E] mb-1.5">
+            (AGENT WALLET)
+          </p>
+          <MaskedHeading
+            as="h1"
+            lines={["Wallet"]}
+            className="font-display text-3xl sm:text-[38px] font-normal text-black leading-tight tracking-[-0.03em]"
+          />
           <p className="text-sm text-[#686E7E] mt-1">
             Review your available balance, commission credits, and payout history.
           </p>
@@ -101,11 +108,11 @@ export default function AgentWalletPage() {
 
       {/* Obsidian Available Balance Card + Hairline Metrics */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <Reveal as={Card} className="lg:col-span-6 p-7 sm:p-8 bg-black text-white">
-          <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#9BA0AE] mb-3">
-            Available balance
+        <Reveal as={Card} className="lg:col-span-6 p-7 sm:p-8 bg-black text-white card-hover-lift">
+          <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#9BA0AE] mb-3">
+            (AVAILABLE BALANCE)
           </p>
-          <p className="font-display text-4xl sm:text-5xl font-normal text-white tabular-nums leading-none mb-6">
+          <p className="font-condensed text-5xl sm:text-[62px] font-normal text-white tabular-nums leading-none mb-6">
             {walletLoading ? "..." : formatCurrency(animatedBalance)}
           </p>
 
@@ -137,10 +144,10 @@ export default function AgentWalletPage() {
           </div>
         </Reveal>
 
-        <Reveal as={Card} delay={80} className="lg:col-span-6 p-7 sm:p-8 flex flex-col justify-between gap-6">
+        <Reveal as={Card} delay={80} className="lg:col-span-6 p-7 sm:p-8 flex flex-col justify-between gap-6 card-hover-lift">
           <div className="space-y-2">
-            <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#686E7E]">
-              Automatic payouts
+            <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#686E7E]">
+              (AUTOMATIC PAYOUTS)
             </p>
             <h2 className="font-display text-2xl font-normal text-black">
               Withdraw profits anytime.
@@ -149,16 +156,24 @@ export default function AgentWalletPage() {
               Your profit margin is credited automatically when a customer completes an order on your store link. Request a Mobile Money withdrawal whenever you are ready.
             </p>
           </div>
-          <div className="flex flex-wrap gap-3">
-            <Button onClick={() => navigate("/withdrawals")}>
-              Go to withdrawals
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => navigate("/pricing")}
-            >
-              Adjust bundle prices
-            </Button>
+          <div className="space-y-5">
+            <div className="flex flex-wrap gap-3">
+              <Button onClick={() => navigate("/withdrawals")}>
+                Go to withdrawals
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => navigate("/pricing")}
+              >
+                Adjust bundle prices
+              </Button>
+            </div>
+            <div className="pt-4 border-t border-[#E4E6EF] flex items-center justify-between gap-3">
+              <BarcodeGraphic code="DG-WALLET-MOMO" className="text-black" />
+              <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-[#686E7E]">
+                INSTANT MOMO SETTLEMENT
+              </span>
+            </div>
           </div>
         </Reveal>
       </div>
