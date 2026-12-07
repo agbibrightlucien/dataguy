@@ -12,6 +12,8 @@ import {
   selectMilestoneOrLeaderboardWinners,
   resolvePromoSmsRecipients,
   buildPromoLaunchSms,
+  buildLastSellerMapByPhone,
+  buildPromoLaunchPushPayload,
   isCustomerLaunchSmsEligible,
 } from "../services/promotionService.js";
 
@@ -424,4 +426,62 @@ test("Launch SMS eligibility respects schedule window, sent flag, toggle, and cu
     ),
     false,
   );
+});
+
+test("Launch push helpers map last seller for all phones and route customer, agent, and admin devices", () => {
+  const orders = [
+    {
+      customerPhone: "+233241234567",
+      createdAt: "2026-12-01T10:00:00Z",
+      seller: { paymentLinkCode: "older_code" },
+    },
+    {
+      customerPhone: "0241234567",
+      createdAt: "2026-12-06T12:00:00Z",
+      seller: { paymentLinkCode: "latest_code" },
+    },
+    // Even a 1-order customer gets their last seller link for push tap routing
+    {
+      customerPhone: "0559999999",
+      createdAt: "2026-12-05T08:00:00Z",
+      seller: { paymentLinkCode: "single_order_seller" },
+    },
+  ];
+
+  const sellerMap = buildLastSellerMapByPhone(orders);
+  assert.equal(sellerMap.get("0241234567"), "latest_code");
+  assert.equal(sellerMap.get("0559999999"), "single_order_seller");
+
+  const promo = {
+    id: "promo-123",
+    type: "PRICE_OVERRIDE",
+    name: "Weekend Flash Sale",
+    endsAt: "2026-12-10T23:59:00Z",
+  };
+
+  const customerWithSeller = buildPromoLaunchPushPayload(promo, {
+    role: "customer",
+    lastSellerCode: "latest_code",
+  });
+  assert.equal(customerWithSeller.url, "/buy/latest_code");
+  assert.equal(customerWithSeller.tag, "promo-launch-promo-123");
+  assert.match(customerWithSeller.title, /Weekend Flash Sale/);
+  assert.match(customerWithSeller.body, /Dec 10/);
+
+  const anonymousCustomer = buildPromoLaunchPushPayload(promo, {
+    role: "customer",
+    lastSellerCode: null,
+  });
+  assert.equal(anonymousCustomer.url, "/");
+
+  const agentPush = buildPromoLaunchPushPayload(promo, {
+    role: "agent",
+    lastSellerCode: "latest_code",
+  });
+  assert.equal(agentPush.url, "/dashboard");
+
+  const adminPush = buildPromoLaunchPushPayload(promo, {
+    role: "admin",
+  });
+  assert.equal(adminPush.url, "/admin/promotions");
 });
