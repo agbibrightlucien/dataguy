@@ -49,6 +49,9 @@ export const promotionsApi = {
   cancelReward: (id, rewardId) =>
     apiClient.patch(`/promotions/${id}/rewards/${rewardId}/cancel`),
 
+  // Admin: Get count of customers currently eligible for promotion launch SMS
+  getSmsEligibleCount: () => apiClient.get("/promotions/sms-eligible-count"),
+
   // Admin: Manually trigger launch SMS for an active customer promotion
   sendLaunchSms: (id) => apiClient.post(`/promotions/${id}/send-launch-sms`),
 };

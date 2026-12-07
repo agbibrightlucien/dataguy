@@ -1749,6 +1749,44 @@ export const isCustomerLaunchSmsEligible = (promotion, now = new Date()) => {
 };
 
 /**
+ * Query all orders and resolve the deduplicated list of repeat customers
+ * eligible to receive a promotion launch SMS.
+ */
+const fetchEligibleLaunchSmsRecipients = async (prisma) => {
+  const allOrders = await prisma.order.findMany({
+    select: {
+      customerPhone: true,
+      createdAt: true,
+      seller: {
+        select: {
+          paymentLinkCode: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return resolvePromoSmsRecipients(allOrders, {
+    minTotalOrders: MIN_TOTAL_ORDERS_FOR_PROMO_SMS,
+    baseUrl: getPromoStorefrontBaseUrl(),
+  });
+};
+
+/**
+ * Return a summary of how many customers currently qualify for promotion
+ * launch SMS broadcasts (2+ total orders across all statuses with a seller link).
+ */
+export const getLaunchSmsEligibilitySummary = async () => {
+  const prisma = getPrisma();
+  const recipients = await fetchEligibleLaunchSmsRecipients(prisma);
+
+  return {
+    eligibleCount: recipients.length,
+    minTotalOrders: MIN_TOTAL_ORDERS_FOR_PROMO_SMS,
+  };
+};
+
+/**
  * Atomically claim and dispatch personalized launch SMS to all eligible repeat
  * customers (total orders >= 2) with the link of the seller they bought from last.
  */
@@ -1832,23 +1870,7 @@ export const dispatchPromotionLaunchSms = async (
 
   // Fetch all orders (all statuses) with seller paymentLinkCode to compute
   // total orders >= 2 and each customer's most recent agent/sub-agent link.
-  const allOrders = await prisma.order.findMany({
-    select: {
-      customerPhone: true,
-      createdAt: true,
-      seller: {
-        select: {
-          paymentLinkCode: true,
-        },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-  });
-
-  const recipients = resolvePromoSmsRecipients(allOrders, {
-    minTotalOrders: MIN_TOTAL_ORDERS_FOR_PROMO_SMS,
-    baseUrl: getPromoStorefrontBaseUrl(),
-  });
+  const recipients = await fetchEligibleLaunchSmsRecipients(prisma);
 
   if (recipients.length === 0) {
     logger.info("Promotion launch SMS: no eligible customers with 2+ total orders", {

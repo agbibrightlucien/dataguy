@@ -13,6 +13,7 @@ import {
   cancelPromotionReward,
   notifyPromotionWinner,
   dispatchPromotionLaunchSms,
+  getLaunchSmsEligibilitySummary,
 } from "../services/promotionService.js";
 
 /**
@@ -225,6 +226,22 @@ export const notifyWinnerAdmin = async (req, res, next) => {
       success: true,
       message: "Winner notification sent",
       data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Admin: Get count of customers currently eligible for promotion launch SMS
+ * GET /api/promotions/sms-eligible-count
+ */
+export const getLaunchSmsEligibleCountAdmin = async (req, res, next) => {
+  try {
+    const summary = await getLaunchSmsEligibilitySummary();
+    res.json({
+      success: true,
+      data: summary,
     });
   } catch (error) {
     next(error);

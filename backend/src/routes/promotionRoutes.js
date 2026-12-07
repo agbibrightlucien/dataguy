@@ -14,6 +14,7 @@ import {
   notifyWinnerAdmin,
   cancelRewardAdmin,
   sendLaunchSmsAdmin,
+  getLaunchSmsEligibleCountAdmin,
 } from "../controllers/promotionController.js";
 import { authenticate } from "../middlewares/auth.js";
 import { requireAdmin } from "../utils/authorization.js";
@@ -33,6 +34,7 @@ router.use(authenticate);
 router.use(requireAdmin);
 
 router.get("/", getAllPromotionsAdmin);
+router.get("/sms-eligible-count", getLaunchSmsEligibleCountAdmin);
 router.post("/", createPromotionAdmin);
 router.get("/:id", getPromotionByIdAdmin);
 router.put("/:id", updatePromotionAdmin);
