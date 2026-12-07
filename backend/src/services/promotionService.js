@@ -9,7 +9,12 @@ import {
 } from "./hubnetService.js";
 import { getOrCreateWallet } from "./walletService.js";
 import { sendSMS, sendPersonalizedSMSBatch } from "./smsService.js";
-import { notifyPhonePush, notifyUserPush } from "./pushNotificationService.js";
+import {
+  notifyPhonePush,
+  notifyUserPush,
+  broadcastPersonalizedPushToAllDevices,
+  ensureVapidConfigured,
+} from "./pushNotificationService.js";
 
 const VALID_PROMOTION_TYPES = new Set([
   "PRICE_OVERRIDE",
@@ -1749,11 +1754,110 @@ export const isCustomerLaunchSmsEligible = (promotion, now = new Date()) => {
 };
 
 /**
- * Query all orders and resolve the deduplicated list of repeat customers
- * eligible to receive a promotion launch SMS.
+ * Pure helper: Build a lookup map from normalized customer phone to the most
+ * recent agent/sub-agent paymentLinkCode they purchased from (across all orders).
  */
-const fetchEligibleLaunchSmsRecipients = async (prisma) => {
-  const allOrders = await prisma.order.findMany({
+export const buildLastSellerMapByPhone = (orders = []) => {
+  const latestByPhone = new Map();
+
+  for (const order of orders) {
+    const phone = normalizePromoPhone(order.customerPhone);
+    const sellerCode = order.seller?.paymentLinkCode || null;
+    if (!phone || !sellerCode) continue;
+
+    const orderTime = order.createdAt ? new Date(order.createdAt).getTime() : 0;
+    const existing = latestByPhone.get(phone);
+    if (!existing || orderTime >= existing.orderTime) {
+      latestByPhone.set(phone, { sellerCode, orderTime });
+    }
+  }
+
+  const result = new Map();
+  for (const [phone, entry] of latestByPhone.entries()) {
+    result.set(phone, entry.sellerCode);
+  }
+  return result;
+};
+
+/**
+ * Pure helper: Build a personalized web push payload for a promotion launch.
+ * Routes customers directly to their last seller's buy link when available,
+ * agents/sub-agents to /dashboard, and admins to /admin/promotions.
+ */
+export const buildPromoLaunchPushPayload = (
+  promotion,
+  { role = "customer", lastSellerCode = null } = {},
+) => {
+  const cleanName = String(promotion.name || "").trim();
+  const endStr = formatShortSmsDate(promotion.endsAt);
+
+  const networkLabel = promotion.qualifyingNetwork
+    ? `${promotion.qualifyingNetwork} `
+    : "";
+
+  const prizeText = promotion.rewardBundle
+    ? `${promotion.rewardBundle.network} ${promotion.rewardBundle.volume} free`
+    : "free data";
+
+  let reqText = `Buy ${networkLabel}data`;
+  if (promotion.minVolumeMb) {
+    reqText = `Buy ${formatVolumeFromMB(promotion.minVolumeMb)}+ ${networkLabel}data`;
+  } else if (promotion.minSpendGhs) {
+    reqText = `Spend GHS ${Number(promotion.minSpendGhs).toFixed(0)}+`;
+  } else if (promotion.minOrdersCount) {
+    reqText = `Place ${promotion.minOrdersCount}+ orders`;
+  }
+
+  let title;
+  let coreBody;
+  if (promotion.type === "PRICE_OVERRIDE") {
+    title = cleanName
+      ? `Promo Live: ${cleanName}`
+      : "DataGuy Promo Prices Live";
+    coreBody = `Lower data prices are live until ${endStr}.`;
+  } else if (promotion.type === "RAFFLE_DRAW") {
+    title = cleanName
+      ? `Raffle Promo: ${cleanName}`
+      : "DataGuy Purchase & Win Raffle";
+    coreBody = `${reqText} until ${endStr} for a chance to win ${prizeText}.`;
+  } else if (promotion.type === "MILESTONE_REWARD") {
+    title = cleanName
+      ? `Bonus Promo: ${cleanName}`
+      : "DataGuy Milestone Bonus";
+    coreBody = `${reqText} until ${endStr} and earn ${prizeText}.`;
+  } else {
+    const topN = promotion.maxWinners || 3;
+    title = cleanName
+      ? `Leaderboard Promo: ${cleanName}`
+      : "DataGuy Top Buyers Promo";
+    coreBody = `Top ${topN} buyers until ${endStr} win ${prizeText}.`;
+  }
+
+  let cta = "Tap to buy now.";
+  let url = lastSellerCode ? `/buy/${lastSellerCode}` : "/";
+
+  if (role === "admin") {
+    cta = "Open Promotions to monitor results.";
+    url = "/admin/promotions";
+  } else if (role === "agent" || role === "sub_agent") {
+    cta = "Share your buy link with customers now.";
+    url = "/dashboard";
+  }
+
+  return {
+    title,
+    body: `${coreBody} ${cta}`,
+    url,
+    tag: `promo-launch-${promotion.id || "campaign"}`,
+  };
+};
+
+/**
+ * Query all orders (all statuses) with seller paymentLinkCode so both
+ * 2+ order SMS recipients and per-device push links share one query.
+ */
+const fetchOrdersForPromoLaunch = async (prisma) => {
+  return prisma.order.findMany({
     select: {
       customerPhone: true,
       createdAt: true,
@@ -1765,30 +1869,37 @@ const fetchEligibleLaunchSmsRecipients = async (prisma) => {
     },
     orderBy: { createdAt: "desc" },
   });
-
-  return resolvePromoSmsRecipients(allOrders, {
-    minTotalOrders: MIN_TOTAL_ORDERS_FOR_PROMO_SMS,
-    baseUrl: getPromoStorefrontBaseUrl(),
-  });
 };
 
 /**
  * Return a summary of how many customers currently qualify for promotion
- * launch SMS broadcasts (2+ total orders across all statuses with a seller link).
+ * launch SMS (2+ total orders with a seller link) and how many subscribed
+ * devices will receive web push notifications.
  */
 export const getLaunchSmsEligibilitySummary = async () => {
   const prisma = getPrisma();
-  const recipients = await fetchEligibleLaunchSmsRecipients(prisma);
+  const [allOrders, pushDevicesCount] = await Promise.all([
+    fetchOrdersForPromoLaunch(prisma),
+    prisma.pushSubscription.count(),
+  ]);
+
+  const recipients = resolvePromoSmsRecipients(allOrders, {
+    minTotalOrders: MIN_TOTAL_ORDERS_FOR_PROMO_SMS,
+    baseUrl: getPromoStorefrontBaseUrl(),
+  });
 
   return {
     eligibleCount: recipients.length,
     minTotalOrders: MIN_TOTAL_ORDERS_FOR_PROMO_SMS,
+    pushDevicesCount,
+    vapidConfigured: ensureVapidConfigured(),
   };
 };
 
 /**
- * Atomically claim and dispatch personalized launch SMS to all eligible repeat
- * customers (total orders >= 2) with the link of the seller they bought from last.
+ * Atomically claim and dispatch promotion launch alerts:
+ * 1) Personalized SMS to repeat customers (total orders >= 2) with their last seller link
+ * 2) Web push notifications to ALL subscribed devices
  */
 export const dispatchPromotionLaunchSms = async (
   promotionId,
@@ -1816,7 +1927,7 @@ export const dispatchPromotionLaunchSms = async (
   ) {
     if (forceManual) {
       throw new AppError(
-        "Customer launch SMS is only available for customer-facing promotions.",
+        "Customer launch alerts are only available for customer-facing promotions.",
         400,
       );
     }
@@ -1826,7 +1937,7 @@ export const dispatchPromotionLaunchSms = async (
   if (forceManual) {
     if (!promotion.isActive || now > new Date(promotion.endsAt)) {
       throw new AppError(
-        "Promotion must be active and not ended before sending launch SMS.",
+        "Promotion must be active and not ended before sending launch alerts.",
         400,
       );
     }
@@ -1868,78 +1979,133 @@ export const dispatchPromotionLaunchSms = async (
     return { skipped: true, reason: "already_claimed_or_ineligible" };
   }
 
-  // Fetch all orders (all statuses) with seller paymentLinkCode to compute
-  // total orders >= 2 and each customer's most recent agent/sub-agent link.
-  const recipients = await fetchEligibleLaunchSmsRecipients(prisma);
+  // Fetch all orders once to compute 2+ order SMS recipients and per-phone seller links
+  const allOrders = await fetchOrdersForPromoLaunch(prisma);
+  const recipients = resolvePromoSmsRecipients(allOrders, {
+    minTotalOrders: MIN_TOTAL_ORDERS_FOR_PROMO_SMS,
+    baseUrl: getPromoStorefrontBaseUrl(),
+  });
+  const lastSellerByPhone = buildLastSellerMapByPhone(allOrders);
 
-  if (recipients.length === 0) {
-    logger.info("Promotion launch SMS: no eligible customers with 2+ total orders", {
+  // 1) Send personalized SMS to repeat customers (2+ total orders)
+  let smsBatchResult = {
+    success: true,
+    sentCount: 0,
+    failedCount: 0,
+    message: "No customers with 2 or more total orders found.",
+  };
+  let sampleMessage = null;
+
+  if (recipients.length > 0) {
+    const smsEntries = recipients.map((r) => ({
+      recipient: r.phone,
+      message: buildPromoLaunchSms(promotion, r.buyUrl),
+    }));
+    sampleMessage = smsEntries[0].message;
+
+    logger.info("Dispatching promotion launch SMS broadcast", {
       promotionId: promotion.id,
       promotionName: promotion.name,
+      type: promotion.type,
+      eligibleCustomers: smsEntries.length,
+      sampleMessage,
+      sampleLength: sampleMessage.length,
     });
-    return {
-      success: true,
-      promotionId: promotion.id,
-      eligibleCount: 0,
-      sentCount: 0,
-      failedCount: 0,
-      message: "No customers with 2 or more total orders found.",
-    };
-  }
 
-  const smsEntries = recipients.map((r) => ({
-    recipient: r.phone,
-    message: buildPromoLaunchSms(promotion, r.buyUrl),
-  }));
+    smsBatchResult = await sendPersonalizedSMSBatch(smsEntries, {
+      batchSize: 50,
+    });
 
-  logger.info("Dispatching promotion launch SMS broadcast", {
-    promotionId: promotion.id,
-    promotionName: promotion.name,
-    type: promotion.type,
-    eligibleCustomers: smsEntries.length,
-    sampleMessage: smsEntries[0].message,
-    sampleLength: smsEntries[0].message.length,
-  });
-
-  const batchResult = await sendPersonalizedSMSBatch(smsEntries, {
-    batchSize: 50,
-  });
-
-  await prisma.promotion.update({
-    where: { id: promotion.id },
-    data: {
-      launchSmsSentCount: batchResult.sentCount,
-    },
-  });
-
-  if (batchResult.sentCount > 0) {
-    logger.success("Promotion launch SMS broadcast completed", {
-      promotionId: promotion.id,
-      promotionName: promotion.name,
-      sentCount: batchResult.sentCount,
-      failedCount: batchResult.failedCount,
+    await prisma.promotion.update({
+      where: { id: promotion.id },
+      data: {
+        launchSmsSentCount: smsBatchResult.sentCount,
+      },
     });
   } else {
-    logger.warn("Promotion launch SMS broadcast sent 0 messages", {
+    logger.info(
+      "Promotion launch SMS: no eligible customers with 2+ total orders",
+      {
+        promotionId: promotion.id,
+        promotionName: promotion.name,
+      },
+    );
+  }
+
+  // 2) Send web push notifications to ALL subscribed devices
+  let pushResult = {
+    vapidConfigured: false,
+    total: 0,
+    successCount: 0,
+    failedCount: 0,
+  };
+
+  try {
+    pushResult = await broadcastPersonalizedPushToAllDevices(
+      (sub) => {
+        const normalizedPhone = normalizePromoPhone(sub.phone);
+        const lastSellerCode = normalizedPhone
+          ? lastSellerByPhone.get(normalizedPhone) || null
+          : null;
+        return buildPromoLaunchPushPayload(promotion, {
+          role: sub.role,
+          lastSellerCode,
+        });
+      },
+      { batchSize: 50 },
+    );
+  } catch (error) {
+    logger.error("Promotion launch web push broadcast failed", {
       promotionId: promotion.id,
-      reason: batchResult.message,
+      error: error.message,
+    });
+  }
+
+  const smsPart =
+    recipients.length === 0
+      ? "0 SMS (no customers with 2+ orders)"
+      : `${smsBatchResult.sentCount} SMS sent`;
+  const pushPart =
+    pushResult.total === 0
+      ? "0 push devices"
+      : `${pushResult.successCount}/${pushResult.total} push notifications sent`;
+  const combinedMessage = `Launch alert completed: ${smsPart}, ${pushPart}.`;
+
+  if (smsBatchResult.sentCount > 0 || pushResult.successCount > 0) {
+    logger.success("Promotion launch alert broadcast completed", {
+      promotionId: promotion.id,
+      promotionName: promotion.name,
+      smsSentCount: smsBatchResult.sentCount,
+      smsFailedCount: smsBatchResult.failedCount,
+      pushTotal: pushResult.total,
+      pushSentCount: pushResult.successCount,
+      pushFailedCount: pushResult.failedCount,
+    });
+  } else {
+    logger.warn("Promotion launch alert broadcast delivered 0 messages", {
+      promotionId: promotion.id,
+      smsReason: smsBatchResult.message,
+      pushTotal: pushResult.total,
     });
   }
 
   return {
-    success: batchResult.success,
+    success: smsBatchResult.success || pushResult.successCount > 0,
     promotionId: promotion.id,
     eligibleCount: recipients.length,
-    sentCount: batchResult.sentCount,
-    failedCount: batchResult.failedCount,
-    sampleMessage: smsEntries[0].message,
-    message: batchResult.message,
+    sentCount: smsBatchResult.sentCount,
+    failedCount: smsBatchResult.failedCount,
+    pushTotal: pushResult.total,
+    pushSentCount: pushResult.successCount,
+    pushFailedCount: pushResult.failedCount,
+    sampleMessage,
+    message: combinedMessage,
   };
 };
 
 /**
  * Scheduled job: find active customer promotions that have reached their
- * startsAt time and have not yet dispatched their launch SMS broadcast.
+ * startsAt time and have not yet dispatched their launch SMS + push broadcast.
  */
 export const checkAndDispatchStartedPromotionSms = async () => {
   const prisma = getPrisma();
@@ -1959,11 +2125,12 @@ export const checkAndDispatchStartedPromotionSms = async () => {
   });
 
   if (duePromotions.length === 0) {
-    return { checked: 0, dispatched: 0, totalSmsSent: 0 };
+    return { checked: 0, dispatched: 0, totalSmsSent: 0, totalPushSent: 0 };
   }
 
   let dispatched = 0;
   let totalSmsSent = 0;
+  let totalPushSent = 0;
 
   for (const promo of duePromotions) {
     try {
@@ -1971,9 +2138,10 @@ export const checkAndDispatchStartedPromotionSms = async () => {
       if (!result.skipped) {
         dispatched += 1;
         totalSmsSent += result.sentCount || 0;
+        totalPushSent += result.pushSentCount || 0;
       }
     } catch (error) {
-      logger.error("Failed to dispatch scheduled promotion launch SMS", {
+      logger.error("Failed to dispatch scheduled promotion launch alerts", {
         promotionId: promo.id,
         error: error.message,
       });
@@ -1984,5 +2152,6 @@ export const checkAndDispatchStartedPromotionSms = async () => {
     checked: duePromotions.length,
     dispatched,
     totalSmsSent,
+    totalPushSent,
   };
 };
