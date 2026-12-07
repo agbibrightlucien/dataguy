@@ -610,7 +610,14 @@ export const verifyProcessingBossuOrders = async () => {
  */
 export const verifyProcessingHubnetOrders = async () => {
   const prisma = getPrisma();
-  const results = { checked: 0, completed: 0, failed: 0, errors: 0 };
+  const results = {
+    checked: 0,
+    completed: 0,
+    failed: 0,
+    notFoundOnHubnet: 0,
+    recoveredLocks: 0,
+    errors: 0,
+  };
 
   if (!process.env.HUBNET_API_KEY) {
     return results;
@@ -623,7 +630,7 @@ export const verifyProcessingHubnetOrders = async () => {
     );
     const maxAgeHours = Math.max(
       1,
-      parseInt(process.env.HUBNET_POLL_MAX_AGE_HOURS || "24", 10) || 24,
+      parseInt(process.env.HUBNET_POLL_MAX_AGE_HOURS || "72", 10) || 72,
     );
     const batchLimit = Math.min(
       20,
@@ -635,13 +642,24 @@ export const verifyProcessingHubnetOrders = async () => {
 
     const stuckOrders = await prisma.order.findMany({
       where: {
-        status: "processing",
-        deliveryProvider: "hubnet",
-        createdAt: { gte: maxAgeCutoff },
-        updatedAt: { lte: minAgeCutoff },
+        OR: [
+          {
+            status: "processing",
+            deliveryProvider: "hubnet",
+            createdAt: { gte: maxAgeCutoff },
+            updatedAt: { lte: minAgeCutoff },
+          },
+          {
+            status: { in: ["payment_confirmed", "failed"] },
+            deliveryProvider: "hubnet",
+            providerOrderId: { startsWith: "DELIV-LOCK-" },
+            updatedAt: { lte: minAgeCutoff },
+          },
+        ],
       },
       select: {
         id: true,
+        status: true,
         sellerId: true,
         providerOrderId: true,
         customerPhone: true,
@@ -668,14 +686,83 @@ export const verifyProcessingHubnetOrders = async () => {
         const statusResult = await hubnetGetTransactionStatus(hubnetRef);
 
         if (statusResult.notFound) {
-          logger.warn("Stuck Hubnet order not found on Hubnet", {
-            orderId: order.id,
-            hubnetRef,
+          logger.warn(
+            "Stuck Hubnet order not found on Hubnet - marking failed and clearing lock for retry",
+            {
+              orderId: order.id,
+              previousStatus: order.status,
+              previousProviderOrderId: order.providerOrderId,
+              hubnetRef,
+            },
+          );
+
+          await prisma.order.update({
+            where: { id: order.id },
+            data: {
+              status: "failed",
+              providerOrderId: null,
+              providerResponse: JSON.stringify({
+                provider: "hubnet",
+                resolvedBy: "polling_not_found_on_hubnet",
+                hubnetReference: hubnetRef,
+                previousStatus: order.status,
+                previousProviderOrderId: order.providerOrderId,
+                error:
+                  statusResult.message ||
+                  "Order was not found on Hubnet (never received by provider)",
+                polledAt: new Date().toISOString(),
+              }),
+            },
           });
+
+          import("./smsService.js")
+            .then(({ notifyAdminOfFailedOrder }) => {
+              notifyAdminOfFailedOrder(
+                order.id,
+                "Hubnet Status Poll",
+                "Order was stuck without a Hubnet record (marked failed for retry)",
+              );
+            })
+            .catch((err) =>
+              logger.error("Failed to load smsService for Hubnet poll alert", err),
+            );
+
+          results.failed++;
+          results.notFoundOnHubnet++;
+          if (order.providerOrderId?.startsWith("DELIV-LOCK-")) {
+            results.recoveredLocks++;
+          }
+          await new Promise((r) => setTimeout(r, 1500));
           continue;
         }
 
-        if (statusResult.normalizedStatus === "completed") {
+        if (
+          statusResult.normalizedStatus === "processing" &&
+          (order.status !== "processing" ||
+            order.providerOrderId?.startsWith("DELIV-LOCK-"))
+        ) {
+          await prisma.order.update({
+            where: { id: order.id },
+            data: {
+              status: "processing",
+              providerOrderId: statusResult.trackingId || hubnetRef,
+              providerResponse: JSON.stringify({
+                provider: "hubnet",
+                resolvedBy: "polling_lock_recovery",
+                hubnetReference: hubnetRef,
+                trackingId: statusResult.trackingId,
+                hubnetStatus: statusResult.rawStatus,
+                polledAt: new Date().toISOString(),
+              }),
+            },
+          });
+          results.recoveredLocks++;
+          logger.info("Recovered locked order confirmed processing on Hubnet", {
+            orderId: order.id,
+            hubnetRef,
+            trackingId: statusResult.trackingId,
+          });
+        } else if (statusResult.normalizedStatus === "completed") {
           await prisma.order.update({
             where: { id: order.id },
             data: {

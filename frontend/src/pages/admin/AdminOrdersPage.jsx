@@ -239,11 +239,21 @@ export default function AdminOrdersPage() {
           ...prev,
           status: updatedOrder.status,
           completedAt: updatedOrder.completedAt ?? prev.completedAt,
-          providerOrderId: updatedOrder.hubnetOrderId ?? prev.providerOrderId,
+          providerOrderId: updatedOrder.hubnetOrderId ?? null,
+          providerResponse: updatedOrder.hubnetData
+            ? JSON.stringify(updatedOrder.hubnetData)
+            : prev.providerResponse,
         }));
         setStatusUpdateValue(updatedOrder.status);
         queryClient.invalidateQueries({ queryKey: ["admin", "orders"] });
-        toast.success(`Synced from Hubnet: order is now ${updatedOrder.status}.`);
+        if (liveStatus?.notFound && updatedOrder.status === "failed") {
+          toast.error(
+            "Order was not found on Hubnet. Marked as failed so you can retry fulfillment.",
+            { duration: 5000 }
+          );
+        } else {
+          toast.success(`Synced from Hubnet: order is now ${updatedOrder.status}.`);
+        }
       } else if (res?.liveError) {
         toast.error(`Hubnet check failed: ${res.liveError}`);
       } else if (liveStatus?.notFound) {
@@ -1016,13 +1026,27 @@ export default function AdminOrdersPage() {
                 </div>
               )}
 
-            {selectedOrder.status === "failed" &&
-              selectedOrder.errorMessage && (
+            {selectedOrder.status === "failed" && (() => {
+              let failureDetails = selectedOrder.errorMessage || null;
+              if (!failureDetails && selectedOrder.providerResponse) {
+                try {
+                  const parsed =
+                    typeof selectedOrder.providerResponse === "string"
+                      ? JSON.parse(selectedOrder.providerResponse)
+                      : selectedOrder.providerResponse;
+                  failureDetails =
+                    parsed?.error || parsed?.message || parsed?.hubnetStatus || null;
+                } catch {
+                  // Ignore non-JSON providerResponse
+                }
+              }
+              return failureDetails ? (
                 <div className="p-3.5 rounded-[12px] bg-[#FEF2F2] text-xs text-[#DC2626]">
-                  <span className="font-medium block mb-0.5">Error</span>
-                  {selectedOrder.errorMessage}
+                  <span className="font-medium block mb-0.5">Failure reason</span>
+                  {failureDetails}
                 </div>
-              )}
+              ) : null;
+            })()}
 
             {selectedOrder.status === "pending" && (
               <Button
@@ -1036,7 +1060,8 @@ export default function AdminOrdersPage() {
               </Button>
             )}
 
-            {selectedOrder.status === "payment_confirmed" && (
+            {(selectedOrder.status === "payment_confirmed" ||
+              selectedOrder.status === "failed") && (
               <Button
                 variant="primary"
                 className="w-full"
@@ -1044,7 +1069,9 @@ export default function AdminOrdersPage() {
                 isLoading={fulfillMutation.isPending}
               >
                 <Send className="w-4 h-4" />
-                Fulfill order now
+                {selectedOrder.status === "failed"
+                  ? "Retry fulfillment on Hubnet"
+                  : "Fulfill order now"}
               </Button>
             )}
 

@@ -452,9 +452,63 @@ export const checkDeliveryStatus = asyncHandler(async (req, res) => {
       const hubnetRef = formatHubnetReference(order.id);
       liveStatus = await hubnetGetTransactionStatus(hubnetRef);
 
+      const isStaleLock = Boolean(
+        order.providerOrderId &&
+          order.providerOrderId.startsWith("DELIV-LOCK-"),
+      );
+      const orderAgeMs =
+        Date.now() - new Date(order.updatedAt || order.createdAt).getTime();
+
       if (
         shouldSync &&
-        order.status === "processing" &&
+        liveStatus.notFound &&
+        (order.status === "processing" || isStaleLock) &&
+        (isStaleLock || !order.providerOrderId || orderAgeMs >= 60 * 1000)
+      ) {
+        finalOrder = await prisma.order.update({
+          where: { id: order.id },
+          data: {
+            status: "failed",
+            providerOrderId: null,
+            providerResponse: JSON.stringify({
+              provider: "hubnet",
+              resolvedBy: "admin_live_status_sync_not_found",
+              syncedAt: new Date().toISOString(),
+              reference: hubnetRef,
+              previousStatus: order.status,
+              previousProviderOrderId: order.providerOrderId,
+              error:
+                liveStatus.message ||
+                "Transaction not found on Hubnet (order was never received by Hubnet)",
+            }),
+          },
+          include: ORDER_INCLUDE,
+        });
+      } else if (
+        shouldSync &&
+        liveStatus.normalizedStatus === "processing" &&
+        (order.status !== "processing" || isStaleLock)
+      ) {
+        finalOrder = await prisma.order.update({
+          where: { id: order.id },
+          data: {
+            status: "processing",
+            providerOrderId: liveStatus.trackingId || hubnetRef,
+            providerResponse: JSON.stringify({
+              provider: "hubnet",
+              resolvedBy: "admin_live_status_sync",
+              syncedAt: new Date().toISOString(),
+              reference: hubnetRef,
+              trackingId: liveStatus.trackingId,
+              liveStatus: liveStatus.rawStatus,
+              message: liveStatus.message,
+            }),
+          },
+          include: ORDER_INCLUDE,
+        });
+      } else if (
+        shouldSync &&
+        (order.status === "processing" || isStaleLock) &&
         (liveStatus.normalizedStatus === "completed" ||
           liveStatus.normalizedStatus === "failed")
       ) {
@@ -468,11 +522,22 @@ export const checkDeliveryStatus = asyncHandler(async (req, res) => {
             trackingId: liveStatus.trackingId,
             liveStatus: liveStatus.rawStatus,
             message: liveStatus.message,
+            ...(liveStatus.normalizedStatus === "failed"
+              ? {
+                  error:
+                    liveStatus.message ||
+                    liveStatus.rawStatus ||
+                    "Delivery failed on Hubnet",
+                }
+              : {}),
           }),
         };
 
         if (liveStatus.normalizedStatus === "completed") {
           updateData.completedAt = new Date();
+          if (liveStatus.trackingId || isStaleLock) {
+            updateData.providerOrderId = liveStatus.trackingId || hubnetRef;
+          }
         }
 
         finalOrder = await prisma.order.update({
@@ -505,6 +570,14 @@ export const checkDeliveryStatus = asyncHandler(async (req, res) => {
         orderId: order.id,
         error: err.message,
       });
+    }
+  }
+
+  if (finalOrder !== order && finalOrder.providerResponse) {
+    try {
+      hubnetData = JSON.parse(finalOrder.providerResponse);
+    } catch {
+      // Ignore non-JSON stored responses
     }
   }
 
