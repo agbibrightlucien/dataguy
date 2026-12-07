@@ -534,3 +534,74 @@ export const broadcastPush = async (
     failedCount,
   };
 };
+
+/**
+ * Broadcast personalized web push notifications to ALL subscribed devices
+ * in chunked concurrent batches. Gracefully skips when VAPID is not configured.
+ *
+ * @param {(subscription: Object) => Object} buildPayloadForSubscription
+ * @param {Object} options - { batchSize?: number }
+ */
+export const broadcastPersonalizedPushToAllDevices = async (
+  buildPayloadForSubscription,
+  { batchSize = 50 } = {},
+) => {
+  if (!ensureVapidConfigured()) {
+    logger.warn(
+      "Skipping all-device push broadcast because VAPID keys are not configured",
+    );
+    return {
+      vapidConfigured: false,
+      total: 0,
+      successCount: 0,
+      failedCount: 0,
+    };
+  }
+
+  const prisma = getPrisma();
+  const subscriptions = await prisma.pushSubscription.findMany();
+
+  if (subscriptions.length === 0) {
+    return {
+      vapidConfigured: true,
+      total: 0,
+      successCount: 0,
+      failedCount: 0,
+    };
+  }
+
+  const safeBatchSize = Math.max(1, Number(batchSize) || 50);
+  let successCount = 0;
+  let failedCount = 0;
+
+  for (let i = 0; i < subscriptions.length; i += safeBatchSize) {
+    const chunk = subscriptions.slice(i, i + safeBatchSize);
+    const results = await Promise.all(
+      chunk.map((sub) => {
+        const payload =
+          typeof buildPayloadForSubscription === "function"
+            ? buildPayloadForSubscription(sub)
+            : buildPayloadForSubscription;
+        return sendPushNotification(sub, payload);
+      }),
+    );
+
+    for (const res of results) {
+      if (res.success) successCount += 1;
+      else failedCount += 1;
+    }
+  }
+
+  logger.info("All-device web push broadcast finished", {
+    total: subscriptions.length,
+    successCount,
+    failedCount,
+  });
+
+  return {
+    vapidConfigured: true,
+    total: subscriptions.length,
+    successCount,
+    failedCount,
+  };
+};
