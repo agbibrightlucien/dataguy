@@ -173,9 +173,10 @@ class Cache {
 // Create singleton instance
 const cache = new Cache();
 
-// Cleanup expired entries every 5 minutes
-setInterval(() => {
+// Cleanup expired entries every 5 minutes (unref so CLI scripts/tests exit cleanly)
+const cleanupInterval = setInterval(() => {
   cache.cleanup();
 }, 5 * 60 * 1000);
+cleanupInterval.unref?.();
 
 export default cache;
