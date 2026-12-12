@@ -5,6 +5,7 @@ import { getActivePaymentProvider, getSystemSettings } from "./settingsService.j
 import { chargeViaMobileMoney, submitPaystackOTP } from "./paystackService.js";
 import { initiateMoolrePayment } from "./moolreService.js";
 import { upsertCustomerOnOrderPlacement } from "./customerService.js";
+import { assertMtnNumberVerifiedForOrder } from "./mtnVerificationService.js";
 import { trackEvent } from "./analyticsService.js";
 import {
   getActivePriceOverridePromotion,
@@ -399,6 +400,24 @@ async function handleRecipient(prisma, session, input) {
 
   if (!bundle) {
     return { message: "Bundle no longer available.", reply: false };
+  }
+
+  // Reject unverified MTN recipient numbers before confirmation
+  if (bundle.network === "MTN") {
+    try {
+      await assertMtnNumberVerifiedForOrder(recipient, bundle.network);
+    } catch (err) {
+      if (err.code === "MTN_NUMBER_UNVERIFIED") {
+        return {
+          message: `Order rejected: ${recipient} is not verified on MTN.\nEnter a verified MTN number\nor 0 to use your number:`,
+          reply: true,
+        };
+      }
+      logger.warn("USSD MTN verification check skipped due to error", {
+        recipient,
+        error: err.message,
+      });
+    }
   }
 
   // Get price for this agent (with active USSD promo override if applicable)
