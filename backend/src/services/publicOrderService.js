@@ -6,6 +6,7 @@ import { initiateMoolrePayment } from "./moolreService.js";
 import { logger } from "../utils/logger.js";
 import { Prisma } from "@prisma/client";
 import { upsertCustomerOnOrderPlacement } from "./customerService.js";
+import { assertMtnNumberVerifiedForOrder } from "./mtnVerificationService.js";
 import {
   getActivePriceOverridePromotion,
   getActivePublicPromotions,
@@ -205,6 +206,9 @@ export const createOrderFromLink = async (sellerCode, orderData) => {
   if (!bundle.isActive) {
     throw new AppError("Bundle is not available", 400);
   }
+
+  // Reject MTN orders when the recipient number is not verified on MTN
+  await assertMtnNumberVerifiedForOrder(customerPhone, bundle.network);
 
   // Get normal pricing based on seller type
   let regularPrice;
