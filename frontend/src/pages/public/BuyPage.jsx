@@ -215,9 +215,13 @@ export default function BuyPage() {
   // Hubnet MTN eTopup verification state
   const [isCheckingMtn, setIsCheckingMtn] = useState(false);
   const [mtnVerification, setMtnVerification] = useState(null);
-  const [unverifiedModalOpen, setUnverifiedModalOpen] = useState(false);
-  const [pendingSubmitData, setPendingSubmitData] = useState(null);
   const [submittingMtnCheck, setSubmittingMtnCheck] = useState(false);
+
+  const isUnverifiedMtn =
+    selectedBundle?.network === "MTN" &&
+    !isCheckingMtn &&
+    Boolean(mtnVerification) &&
+    !mtnVerification.verified;
 
   // Live MTN verification check with Hubnet
   useEffect(() => {
@@ -518,26 +522,16 @@ export default function BuyPage() {
       }
 
       if (verificationResult && !verificationResult.verified) {
-        setPendingSubmitData(data);
-        setUnverifiedModalOpen(true);
+        const msg =
+          verificationResult.status === "queued"
+            ? `Number ${recipientPhone} is not verified yet on MTN. Please wait a few minutes or use a verified MTN number.`
+            : `Number ${recipientPhone} is not verified on MTN. Orders cannot be placed for unverified MTN numbers.`;
+        toast.error(msg, { duration: 5000 });
         return;
       }
     }
 
     executeOrderSubmission(data);
-  };
-
-  const handleConfirmUnverifiedProceed = () => {
-    const dataToSubmit = pendingSubmitData;
-    setUnverifiedModalOpen(false);
-    setPendingSubmitData(null);
-    if (dataToSubmit) executeOrderSubmission(dataToSubmit);
-  };
-
-  const handleCancelUnverifiedOrder = () => {
-    setUnverifiedModalOpen(false);
-    setPendingSubmitData(null);
-    toast("Order cancelled.");
   };
 
   const handleVerifyOtp = async () => {
@@ -970,7 +964,7 @@ export default function BuyPage() {
                       type="tel"
                       placeholder="024 819 4420"
                       className={`w-full h-12 pl-11 pr-28 rounded-[14px] bg-[#F0F1FA] font-mono text-sm text-black placeholder:text-[#9BA0AE] border transition-colors focus:outline-none focus:bg-white focus:border-black ${
-                        errors.customerPhone
+                        errors.customerPhone || isUnverifiedMtn
                           ? "border-[#DC2626]"
                           : "border-transparent"
                       }`}
@@ -985,6 +979,13 @@ export default function BuyPage() {
                           </Badge>
                         </div>
                       )}
+                    {isUnverifiedMtn && (
+                      <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                        <Badge variant="danger" size="sm">
+                          Not verified
+                        </Badge>
+                      </div>
+                    )}
                   </div>
 
                   {errors.customerPhone && (
@@ -1015,17 +1016,16 @@ export default function BuyPage() {
                     </p>
                   )}
 
-                  {selectedBundle?.network === "MTN" &&
-                    !isCheckingMtn &&
-                    mtnVerification &&
-                    !mtnVerification.verified && (
-                      <div className="mt-2.5 p-3.5 rounded-[14px] bg-[#FEF3C7] text-xs text-[#B45309] flex items-start gap-2.5">
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <p className="leading-relaxed">
-                          This MTN number is not verified. Delivery will take much longer than usual. You will be asked to confirm before paying.
-                        </p>
-                      </div>
-                    )}
+                  {isUnverifiedMtn && (
+                    <div className="mt-2.5 p-3.5 rounded-[14px] bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#DC2626] flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <p className="leading-relaxed">
+                        {mtnVerification.status === "queued"
+                          ? "This MTN number is not verified yet. Orders cannot be placed until it is verified. Please wait a few minutes or use a verified MTN number."
+                          : "This MTN number is not verified. Orders cannot be placed for unverified MTN numbers. Please enter a verified MTN number."}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Recipient Name */}
@@ -1162,11 +1162,14 @@ export default function BuyPage() {
                   disabled={
                     !selectedBundle ||
                     createOrder.isPending ||
-                    submittingMtnCheck
+                    submittingMtnCheck ||
+                    isUnverifiedMtn
                   }
                 >
                   {submittingMtnCheck
                     ? "Checking MTN Number..."
+                    : isUnverifiedMtn
+                    ? "Number Not Verified"
                     : createOrder.isPending
                     ? "Processing..."
                     : `Pay ${selectedBundle ? formatCurrency(grandTotal) : ""}`}
@@ -1213,42 +1216,6 @@ export default function BuyPage() {
           <span className="font-mono">MTN, Telecel, and AT bundles.</span>
         </div>
       </footer>
-
-      {/* Unverified MTN Number Delay Notice Modal */}
-      {unverifiedModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]">
-          <Card className="max-w-md w-full p-7 sm:p-8 bg-white animate-fade-in-up space-y-5">
-            <Badge variant="warning">Unverified MTN number</Badge>
-            <h3 className="font-display text-2xl font-normal text-black leading-snug">
-              This MTN number is not verified.
-            </h3>
-            <p className="text-sm text-[#686E7E] leading-relaxed">
-              Because{" "}
-              <span className="font-mono font-medium text-black">
-                {mtnVerification?.number || normalizePhone(customerPhone || "")}
-              </span>{" "}
-              is not verified on MTN, delivering this bundle will take much longer than usual. If you agree to wait, you can continue to payment. Otherwise, cancel this order now.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3 pt-2">
-              <Button
-                variant="secondary"
-                className="w-full sm:flex-1"
-                onClick={handleCancelUnverifiedOrder}
-              >
-                Cancel order
-              </Button>
-              <Button
-                variant="primary"
-                className="w-full sm:flex-1"
-                onClick={handleConfirmUnverifiedProceed}
-                disabled={createOrder.isPending}
-              >
-                Agree and pay
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
 
       {/* Moolre OTP Modal */}
       {otpModalOpen && (

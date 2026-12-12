@@ -16,7 +16,10 @@ import {
   upsertCustomerOnOrderPlacement,
   incrementCustomerSuccessfulOrders,
 } from "./customerService.js";
-import { attachMtnVerificationToOrders } from "./mtnVerificationService.js";
+import {
+  attachMtnVerificationToOrders,
+  assertMtnNumberVerifiedForOrder,
+} from "./mtnVerificationService.js";
 import { logger } from "../utils/logger.js";
 
 /**
@@ -50,6 +53,9 @@ export const createOrder = async (orderData) => {
   if (!bundle.isActive) {
     throw new AppError("Bundle is not available", 400);
   }
+
+  // Reject MTN orders when the recipient number is not verified on MTN
+  await assertMtnNumberVerifiedForOrder(customerPhone, bundle.network);
 
   // Get pricing based on seller type
   let pricePaid;

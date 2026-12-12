@@ -1,4 +1,5 @@
 import { getPrisma } from "../config/database.js";
+import { AppError } from "../middlewares/errorHandler.js";
 import cache from "../utils/cache.js";
 import { logger } from "../utils/logger.js";
 import {
@@ -141,6 +142,84 @@ export const checkAndPersistMtnVerification = async (
     cached: false,
     source: "hubnet",
   };
+};
+
+/**
+ * Pure helper: Evaluate an MTN verification lookup result to decide whether
+ * an MTN data bundle order is allowed or must be rejected.
+ */
+export const evaluateMtnVerificationForOrder = (verificationResult) => {
+  if (!verificationResult || typeof verificationResult !== "object") {
+    return { allowed: true, status: null, message: null };
+  }
+
+  if (verificationResult.verified === true || verificationResult.status === "verified") {
+    return { allowed: true, status: "verified", message: null };
+  }
+
+  const numberLabel = verificationResult.number
+    ? ` (${verificationResult.number})`
+    : "";
+  const status = verificationResult.status || "unverified";
+
+  if (status === "queued") {
+    return {
+      allowed: false,
+      status,
+      message: `This MTN number${numberLabel} is not verified yet. Please try again in a few minutes or use a verified MTN number.`,
+    };
+  }
+
+  return {
+    allowed: false,
+    status,
+    message: `This MTN number${numberLabel} is not verified. Orders cannot be placed for unverified MTN numbers.`,
+  };
+};
+
+/**
+ * Enforce that MTN data bundle orders are only placed for verified MTN numbers.
+ * Non-MTN bundles pass through immediately. If Hubnet verification is temporarily
+ * unavailable (network/5xx/rate-limit), logs a warning without blocking checkout.
+ */
+export const assertMtnNumberVerifiedForOrder = async (phone, network) => {
+  if (network !== "MTN") {
+    return { allowed: true, skipped: true };
+  }
+
+  if (!process.env.HUBNET_API_KEY) {
+    return { allowed: true, skipped: true };
+  }
+
+  let verificationResult = null;
+  try {
+    verificationResult = await checkAndPersistMtnVerification(phone, {
+      forceRefresh: false,
+    });
+  } catch (error) {
+    // Re-throw phone validation errors (400), degrade gracefully on Hubnet API outage
+    if (error instanceof AppError && error.statusCode === 400) {
+      throw error;
+    }
+    logger.warn(
+      "MTN verification lookup unavailable during order placement; allowing order",
+      {
+        phone,
+        error: error.message,
+      },
+    );
+    return { allowed: true, skipped: true };
+  }
+
+  const decision = evaluateMtnVerificationForOrder(verificationResult);
+  if (!decision.allowed) {
+    const err = new AppError(decision.message, 400);
+    err.code = "MTN_NUMBER_UNVERIFIED";
+    err.mtnVerificationStatus = decision.status;
+    throw err;
+  }
+
+  return { allowed: true, status: decision.status };
 };
 
 /**

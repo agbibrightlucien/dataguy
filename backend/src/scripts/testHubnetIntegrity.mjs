@@ -6,6 +6,7 @@ import {
   isHubnetNotFoundResponse,
   validateHubnetPurchaseAcceptance,
 } from "../services/hubnetService.js";
+import { evaluateMtnVerificationForOrder } from "../services/mtnVerificationService.js";
 
 test("validateHubnetPurchaseAcceptance rejects silent HTTP 200 rejections and missing IDs", () => {
   // Insufficient balance returned with HTTP 200 + status_code 402
@@ -140,4 +141,37 @@ test("isHubnetNotFoundResponse detects both HTTP 404 and HTTP 200/400 not-found 
     }),
     false,
   );
+});
+
+test("evaluateMtnVerificationForOrder rejects unverified, invalid, and queued MTN numbers", () => {
+  const verified = evaluateMtnVerificationForOrder({
+    number: "0241234567",
+    status: "verified",
+    verified: true,
+  });
+  assert.equal(verified.allowed, true);
+
+  const unverified = evaluateMtnVerificationForOrder({
+    number: "0241234567",
+    status: "unverified",
+    verified: false,
+  });
+  assert.equal(unverified.allowed, false);
+  assert.match(unverified.message, /not verified/i);
+
+  const invalid = evaluateMtnVerificationForOrder({
+    number: "0241234567",
+    status: "invalid",
+    verified: false,
+  });
+  assert.equal(invalid.allowed, false);
+  assert.match(invalid.message, /not verified/i);
+
+  const queued = evaluateMtnVerificationForOrder({
+    number: "0241234567",
+    status: "queued",
+    verified: false,
+  });
+  assert.equal(queued.allowed, false);
+  assert.match(queued.message, /not verified/i);
 });
